@@ -1,9 +1,9 @@
 // Turn the Onshape export into web models with named, explodable part groups.
 // Setup once:  npm i @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions draco3dgltf meshoptimizer
 // Run:         node tools/process-model.mjs export.gltf assets/models/apotheosis.glb assets/models/apotheosis-phone.glb
-// The Onshape export (GLTF, Y axis up, Compress on) can be 200+ MB; this script
-// groups parts for the explode, removes fasteners and simplifies for phones,
-// and keeps the desktop copy within Cloudflare Pages' 25 MiB file limit.
+// Groups parts for the explode, tags each part with a colour category
+// (materials named cat:silver, cat:roller ...), removes fasteners and
+// simplifies for phones, and keeps the desktop copy under Cloudflare's 25 MiB limit.
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { dedup, prune, weld, join, quantize, simplify, instance } from '@gltf-transform/functions';
@@ -44,18 +44,44 @@ async function build(out, phone) {
     return { n, name: n.getName(), world: n.getWorldMatrix(), c: [(c[0] - cx) / IN_, (c[1] - y0) / IN_, (c[2] - cz) / IN_], s: s.map((v) => v / IN_) };
   });
 
+  // Swyft wheel centres, from the tread parts, one per corner
+  const wheelC = {};
+  for (const p of info) {
+    if (!/tread/i.test(p.name)) continue;
+    const k = `${p.c[0] < 0 ? 'L' : 'R'}${p.c[2] < 0 ? 'F' : 'B'}`;
+    (wheelC[k] = wheelC[k] || []).push(p.c);
+  }
+  const wheels = Object.values(wheelC).map((l) => l.reduce((a, c) => a.map((v, i) => v + c[i] / l.length), [0, 0, 0]));
+  const nearWheel = (c) => wheels.some((w) => Math.hypot(c[0] - w[0], c[1] - w[1], c[2] - w[2]) < 2.6);
+  const shaft = info.find((p) => /2106 Series/i.test(p.name) && p.c[1] > 9.8);
+
   function classify(p) {
     const nm = p.name, [x, y, z] = p.c, maxs = Math.max(...p.s);
-    if (/limelight|light receptor/i.test(nm) || (/glass/i.test(nm) && y > 9.5)) return 'vision';
-    if (/control hub|expansion hub/i.test(nm)) return 'electronics';
-    if (/battery/i.test(nm)) return 'battery';
-    if (/6inchbearing/i.test(nm)) return 'turret';
-    if (/tread|inner_3|sr-drive|planetgear/i.test(nm)) return 'drive';
-    if (y > 9.8 && maxs < 11) return 'shooter';
-    if (y >= 8.9 && y <= 9.8 && p.s[0] < 10) return 'turret';
-    if (z < -4.3 && y > 3 && y < 9.6 && maxs < 13) return 'intake';
-    if (y < 2.6 && maxs < 5 && Math.abs(x) > 2.6 && Math.abs(z) > 3) return 'drive';
-    return 'chassis';
+    // group (what flies apart) and category (what colour it gets)
+    if (/limelight|light receptor|^lens|^glass/i.test(nm) && y > 9.5) return ['vision', 'vision'];
+    if (/control hub|expansion hub/i.test(nm)) return ['electronics', 'hub'];
+    if (/battery/i.test(nm)) return ['battery', 'battery'];
+    if (/6inchbearing/i.test(nm)) return ['turret', 'bearing'];
+    if (/spur gear \(84/i.test(nm)) return ['turret', 'ringgear'];
+    if (y < 4 && maxs < 4.5 && nearWheel(p.c)) {
+      if (/tread/i.test(nm)) return ['drive', 'roller'];
+      if (FASTENER.test(nm) && maxs < 1) return ['drive', 'fastener'];
+      return ['drive', 'drivebody'];
+    }
+    let group = 'chassis';
+    if (y > 9.8 && maxs < 11) group = 'shooter';
+    else if (y >= 8.9 && y <= 9.8 && p.s[0] < 10) group = 'turret';
+    else if (z < -4.3 && y > 3 && y < 9.6 && maxs < 13) group = 'intake';
+    let cat = { chassis: 'silver', shooter: 'darkgrey', turret: 'darkgrey', intake: 'silver' }[group];
+    if (/compliant/i.test(nm)) cat = 'intakewheel';
+    else if (/gearbox/i.test(nm) && /5203|gearbox/i.test(nm)) cat = 'gobilda';
+    else if (/motor|5203|ultraplanetary|case top|^case$|servo case/i.test(nm)) cat = 'black';
+    else if (/gear|pulley|helical|spline|sprocket/i.test(nm)) cat = 'gear';
+    else if (/shaft/i.test(nm)) cat = 'shaft';
+    else if (FASTENER.test(nm) && maxs < 1.5) cat = 'fastener';
+    else if (/^part 3$/i.test(nm) && maxs > 4 && Math.abs(x) > 5) cat = 'numberplate';
+    if (group === 'shooter' && shaft && maxs > 1.8 && Math.abs(p.c[1] - shaft.c[1]) < 0.6 && Math.abs(p.c[2] - shaft.c[2]) < 0.6 && p.s[1] > 2) cat = 'flywheel';
+    return [group, cat];
   }
 
   const groups = {};
@@ -64,9 +90,32 @@ async function build(out, phone) {
   for (const id of ['chassis', 'drive', 'turret', 'shooter', 'vision', 'intake', 'electronics', 'battery']) groups[id] = mk(id);
   const corners = {};
   let removed = 0;
+  const catMats = new Map();
+  const matFor = (cat, orig) => {
+    const key = cat === 'vision' ? `${cat}|${orig?.getName()}` : cat;
+    if (!catMats.has(key)) {
+      // a unique placeholder colour per category stops dedup() from merging
+      // categories that share a CAD colour; the site repaints by name anyway
+      const CATS = ['silver','darkgrey','roller','drivebody','ringgear','bearing','gear','shaft','fastener','black','gobilda','hub','intakewheel','flywheel','battery','numberplate'];
+      const base = cat === 'vision' && orig ? orig.getBaseColorFactor() : [(CATS.indexOf(cat) + 1) / 40, 0.123, 0.456, 1];
+      const m = doc.createMaterial(`cat:${cat}`).setBaseColorFactor(base);
+      catMats.set(key, m);
+    }
+    return catMats.get(key);
+  };
+  const meshCat = new Map();
   for (const p of info) {
-    if (phone && FASTENER.test(p.name) && Math.max(...p.s) < 2) { p.n.setMesh(null); removed++; continue; }
-    const id = classify(p);
+    const [id, cat] = classify(p);
+    if (phone && cat === 'fastener') { p.n.setMesh(null); removed++; continue; }
+    let mesh = p.n.getMesh();
+    if (meshCat.has(mesh) && meshCat.get(mesh) !== cat) {
+      const copy = doc.createMesh(mesh.getName());
+      for (const pr of mesh.listPrimitives()) copy.addPrimitive(pr.clone());
+      mesh = copy;
+    }
+    meshCat.set(mesh, cat);
+    for (const pr of mesh.listPrimitives()) pr.setMaterial(matFor(cat, pr.getMaterial()));
+    p.n.setMesh(mesh);
     let parent = groups[id];
     if (id === 'drive') {
       // the -Z intake end becomes +Z after the 180 degree turn, and X flips too
@@ -74,7 +123,7 @@ async function build(out, phone) {
       corners[key] = corners[key] || mk(key, groups.drive);
       parent = corners[key];
     }
-    const node = doc.createNode(p.name).setMesh(p.n.getMesh()).setMatrix(mat4mul(R, p.world));
+    const node = doc.createNode(p.name).setMesh(mesh).setMatrix(mat4mul(R, p.world));
     // R includes the recentring as a translation applied after rotation of the original world coords
     parent.addChild(node);
     p.n.setMesh(null);
@@ -94,6 +143,7 @@ async function build(out, phone) {
   for (const e of root.listExtensionsUsed()) if (/draco|PTC/i.test(e.extensionName)) e.dispose();
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
   console.log(out, 'final tris', Math.round(tris()), 'meshes', root.listMeshes().length, 'materials', root.listMaterials().length);
+  console.log('cats', [...new Set([...meshCat.values()])].join(','), 'wheels', wheels.length);
   console.log('groups', Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, g.listChildren().length])), Object.keys(corners));
   await io.write(out, doc);
   console.log(out, (fs.statSync(out).size / 1e6).toFixed(1), 'MB');

@@ -191,7 +191,7 @@ function contactShadow() {
   return m;
 }
 
-async function tryLoadGLB(url) {
+async function tryLoadGLB(url, onProgress) {
   if (!url) return null;
   try {
     const head = await fetch(url, { method: "HEAD" });
@@ -199,9 +199,54 @@ async function tryLoadGLB(url) {
     if (!head.ok || type.includes("text/html")) return null;
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const gltf = await loader.loadAsync(url);
+    const gltf = await loader.loadAsync(url, (e) => {
+      if (e.total) onProgress?.(e.loaded / e.total);
+    });
     return gltf.scene;
   } catch { return null; }
+}
+
+// Colours chosen part by part. Category names come from tools/process-model.mjs.
+export const COLOURS = {
+  silver:      { c: 0xa3a9b0, metal: 0.9,  rough: 0.32 },  // plates, decks, channel, intake frame
+  darkgrey:    { c: 0x4a4f56, metal: 0.55, rough: 0.48 },  // shooter frame and hood
+  roller:      { c: 0x4a4f56, metal: 0.1,  rough: 0.85 },  // Swyft wheel rollers
+  drivebody:   { c: 0x16181b, metal: 0.35, rough: 0.55 },  // Swyft module bodies
+  ringgear:    { c: 0x16181b, metal: 0.35, rough: 0.5 },   // turret ring gear
+  bearing:     { c: 0x4a4f56, metal: 0.6,  rough: 0.4 },   // 6 in turret bearing
+  gear:        { c: 0x4a4f56, metal: 0.5,  rough: 0.45 },  // gears and pulleys
+  shaft:       { c: 0xd9dcdf, metal: 0.95, rough: 0.22 },  // steel shafts
+  fastener:    { c: 0xd9dcdf, metal: 0.95, rough: 0.25 },  // screws, nuts, washers
+  black:       { c: 0x141619, metal: 0.3,  rough: 0.5 },   // motor cans, REV motors
+  gobilda:     { c: 0xf5c400, metal: 0.2,  rough: 0.45 },  // goBILDA Yellow Jacket gearboxes
+  hub:         { c: 0x3a3e44, metal: 0.2,  rough: 0.6 },   // REV Control and Expansion Hubs
+  intakewheel: { c: 0x45d14e, metal: 0.0,  rough: 0.7 },   // compliant wheels
+  flywheel:    { c: 0x45d14e, metal: 0.1,  rough: 0.55 },  // flywheel
+  battery:     { c: 0x141619, metal: 0.2,  rough: 0.6 },
+};
+export const ALLIANCE = { blue: 0x1f55c9, red: 0xd22630 };
+const plateMats = new Set();
+let alliance = "blue";
+export function setAlliance(name) {
+  alliance = name;
+  plateMats.forEach((m) => m.color.set(ALLIANCE[name]));
+}
+
+function paint(m) {
+  const cat = (m.name || "").startsWith("cat:") ? m.name.slice(4) : null;
+  if (cat === "numberplate") {
+    m.color.set(ALLIANCE[alliance]); m.metalness = 0.15; m.roughness = 0.45;
+    plateMats.add(m);
+  } else if (cat === "vision") {
+    // Limelight: black body, white lettering, a glassy lens you can see
+    const hsl = {}; m.color.getHSL(hsl);
+    if (hsl.l > 0.8) { m.color.set(0xf1f2f3); m.roughness = 0.6; m.metalness = 0; }
+    else if (hsl.s > 0.3) { m.color.set(0x2b5fa8); m.metalness = 0.2; m.roughness = 0.05; m.emissive?.set(0x0e2a55); }
+    else if (hsl.l < 0.1 && m.name.includes("vision")) { m.color.set(0x0a0b0d); m.metalness = 0.1; m.roughness = 0.35; }
+    else { m.color.set(0x0a0b0d); m.metalness = 0.1; m.roughness = 0.35; }
+  } else if (cat && COLOURS[cat]) {
+    const k = COLOURS[cat]; m.color.set(k.c); m.metalness = k.metal; m.roughness = k.rough;
+  }
 }
 
 function useGLB(scene) {
@@ -227,20 +272,7 @@ function useGLB(scene) {
       if (!o.isMesh) return;
       if (!cache.has(o.material)) {
         const m = o.material.clone();
-        // Onshape's light greys read as white plastic on screen. Match the
-        // CAD view instead: dark anodised plates, mid-grey hardware, and keep
-        // the real colours (green wheels, yellow motors, the blue plate).
-        const hsl = {}; m.color.getHSL(hsl);
-        if (hsl.s < 0.15) {
-          if (hsl.l > 0.55) m.color.set(0x34393f);
-          else if (hsl.l > 0.3) m.color.set(0x6d737a);
-          else m.color.set(0x1d2126);
-          m.metalness = 0.55; m.roughness = 0.42;
-        } else if (hsl.h > 0.5 && hsl.h < 0.62) {
-          m.color.set(0x1f55c9); m.metalness = 0.1; m.roughness = 0.5;
-        } else {
-          m.metalness = Math.min(0.3, m.metalness ?? 0); m.roughness = Math.max(0.4, m.roughness ?? 0.5);
-        }
+        paint(m);
         cache.set(o.material, m);
       }
       o.material = cache.get(o.material);
@@ -266,7 +298,7 @@ export function createRobot(canvas, { onFrame } = {}) {
 
   const scene = new Scene();
   scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 1.1;
+  scene.environmentIntensity = 0.85;
   const key = new DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4); scene.add(key);
   const rim = new DirectionalLight(0x56aeff, 1.6); rim.position.set(-4, 3, -5); scene.add(rim);
   scene.add(new HemisphereLight(0xffffff, 0x0a0c0f, 0.4));
@@ -280,20 +312,38 @@ export function createRobot(canvas, { onFrame } = {}) {
     for (const g of Object.values(model.groups)) g.userData.home = g.position.clone();
     model.groups.drive?.children.forEach((m) => (m.userData.home = m.position.clone()));
   };
-  const loaded = tryLoadGLB(MODEL_URL).then((glb) => {
+  const loaded = tryLoadGLB(MODEL_URL, (f) => canvas.dispatchEvent(new CustomEvent("robot-progress", { detail: f }))).then((glb) => {
     pivot.remove(model.root);
     model = glb ? useGLB(glb) : buildProcedural();
     setHomes();
     pivot.add(model.root);
+    // part anchors in the robot's own space, for camera shots
+    const keepRot = pivot.rotation.y; pivot.rotation.y = 0; pivot.updateMatrixWorld(true);
+    anchors = {};
+    const addAnchor = (key, obj) => { const b = new Box3().setFromObject(obj); if (!b.isEmpty()) anchors[key] = pivot.worldToLocal(b.getCenter(new Vector3())); };
+    for (const [id, g] of Object.entries(model.groups)) addAnchor(id, g);
+    model.groups.drive?.children.forEach((c) => addAnchor(c.name, c));
+    // spin the flywheel about its own centre
+    flywheels = [];
+    model.root.traverse((o) => {
+      if (o.isMesh && /flywheel/.test(o.material?.name || "")) {
+        o.geometry.computeBoundingBox();
+        const c = o.geometry.boundingBox.getCenter(new Vector3());
+        o.geometry.translate(-c.x, -c.y, -c.z); o.position.add(c);
+        flywheels.push(o);
+      }
+    });
+    addAnchor("flywheel", flywheels[0] || model.root);
+    pivot.rotation.y = keepRot;
     model.root.scale.setScalar(0.001);
     reveal = 0;
     canvas.dispatchEvent(new CustomEvent("robot-ready", { detail: { real: !!glb } }));
     return !!glb;
   });
 
-  const state = { explode: 0, rotY: -0.6, tilt: 0.32, dist: 7, shift: 0.2, shiftY: 0, focus: null, spin: 1 };
-  const target = { ...state };
-  let w = 0, h = 0, running = false, visible = true, last = performance.now(), reveal = 1;
+  const state = { explode: 0, rotY: -0.6, tilt: 0.32, dist: 7, shift: 0.2, shiftY: 0, focus: null, spin: 1, driveOut: 0, mix: 0, fov: 30, roll: 0, camPos: new Vector3(0, 1, 4), look: new Vector3(0, 0.2, 0) };
+  const target = { ...state, camPos: state.camPos.clone(), look: state.look.clone() };
+  let w = 0, h = 0, running = false, visible = true, last = performance.now(), reveal = 1, anchors = {}, flywheels = [];
 
   function resize() {
     const r = canvas.getBoundingClientRect();
@@ -309,12 +359,17 @@ export function createRobot(canvas, { onFrame } = {}) {
 
   function apply(dt) {
     const k = 1 - Math.pow(0.0015, dt); // frame-rate independent smoothing
-    for (const key of ["explode", "rotY", "tilt", "dist", "shift", "shiftY"]) state[key] += (target[key] - state[key]) * k;
+    for (const key of ["explode", "rotY", "tilt", "dist", "shift", "shiftY", "driveOut"]) state[key] += (target[key] - state[key]) * k;
+    // the camera moves on a heavier, slower spring so shots feel filmed
+    const kc = 1 - Math.pow(0.03, dt);
+    for (const key of ["mix", "fov", "roll"]) state[key] += (target[key] - state[key]) * kc;
+    state.camPos.lerp(target.camPos, kc); state.look.lerp(target.look, kc);
     const e = ease(MathUtils.clamp(state.explode, 0, 1));
 
     for (const [id, g] of Object.entries(model.groups)) {
       if (id === "drive" && g.children.length && g.children[0].userData.offset) {
-        g.children.forEach((m) => m.position.copy(m.userData.home).addScaledVector(m.userData.offset, e));
+        // driveOut slides just the front-right module out for its close-up
+        g.children.forEach((m) => m.position.copy(m.userData.home).addScaledVector(m.userData.offset, m.name === "drive-fr" ? Math.max(e, state.driveOut) : e));
       } else if (g.userData.home) {
         g.position.copy(g.userData.home).addScaledVector(g.userData.offset, e);
         g.rotation.y = id === "turret" || id === "shooter" || id === "vision" ? e * 0.35 : 0;
@@ -335,19 +390,34 @@ export function createRobot(canvas, { onFrame } = {}) {
     model.root.traverse((o) => {
       if (o.userData.flywheel) o.rotation.x -= dt * 22 * state.spin;
     });
+    for (const f of flywheels) f.rotation.x -= dt * 14 * state.spin;
 
     if (reveal < 1) { reveal = Math.min(1, reveal + dt * 1.6); const r = 1 - Math.pow(1 - reveal, 3); model.root.scale.setScalar(0.85 + 0.15 * r); model.root.position.y = (1 - r) * -0.15; }
     pivot.rotation.y = state.rotY;
+    pivot.updateMatrixWorld(true);
     const d = state.dist;
     const ly = 0.35 + e * 0.65;
-    camera.position.set(0, Math.sin(state.tilt) * d + ly, Math.cos(state.tilt) * d);
-    camera.lookAt(0, ly, 0);
-    if (Math.abs(state.shift) > 0.001 || Math.abs(state.shiftY) > 0.001) camera.setViewOffset(w, h, -state.shift * w, state.shiftY * h, w, h);
+    orbitPos.set(0, Math.sin(state.tilt) * d + ly, Math.cos(state.tilt) * d);
+    orbitLook.set(0, ly, 0);
+    const m = Math.min(1, Math.max(0, state.mix));
+    if (m > 0.001) {
+      shotPos.copy(state.camPos); pivot.localToWorld(shotPos);
+      shotLook.copy(state.look); pivot.localToWorld(shotLook);
+      orbitPos.lerp(shotPos, m); orbitLook.lerp(shotLook, m);
+    }
+    camera.position.copy(orbitPos);
+    camera.up.set(Math.sin(state.roll), Math.cos(state.roll), 0);
+    camera.lookAt(orbitLook);
+    const fov = 30 + (state.fov - 30) * m;
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const sx = state.shift * (1 - m), sy = state.shiftY * (1 - m);
+    if (Math.abs(sx) > 0.001 || Math.abs(sy) > 0.001) camera.setViewOffset(w, h, -sx * w, sy * h, w, h);
     else camera.clearViewOffset();
   }
 
   const tmpV = new Vector3();
   const tmpB = new Box3();
+  const orbitPos = new Vector3(), orbitLook = new Vector3(), shotPos = new Vector3(), shotLook = new Vector3();
   function project(id) {
     const g = model.groups[id];
     if (!g) return null;
@@ -373,5 +443,5 @@ export function createRobot(canvas, { onFrame } = {}) {
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   start();
 
-  return { target, state, start, stop, project, loaded, renderOnce: () => { apply(1); renderer.render(scene, camera); } };
+  return { target, state, start, stop, project, loaded, anchors: () => anchors, renderOnce: () => { apply(1); renderer.render(scene, camera); } };
 }

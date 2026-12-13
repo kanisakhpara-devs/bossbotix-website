@@ -12,8 +12,8 @@ Team website for BossBotix, FTC #33829. Plain HTML, CSS and JavaScript with no b
 | `404.html` | Shown for any address that doesn't exist |
 | `assets/css/style.css` | All styling. The palette is at the top under `:root`: field-tile grey, plate steel, number-plate blue, tape yellow |
 | `assets/js/site.js` | Smooth scroll, reveals, kinetic headlines, cursor, boot intro, page transitions, sound, live FTCScout stats |
-| `assets/js/robot3d.js` | The 3D robot: parts list, names, descriptions, explode directions |
-| `assets/js/home.js` | Home page scroll choreography |
+| `assets/js/robot3d.js` | The 3D robot: parts list and descriptions, `COLOURS` (one per part type), alliance plate colours, explode directions |
+| `assets/js/home.js` | The home page film: the `KEYS` shot list (where the camera is at each point of the scroll) |
 | `assets/js/viewer.js` | Robot page viewer controls |
 | `assets/vendor/` | three.js, GSAP, ScrollTrigger and Lenis, stored locally so the site never depends on a CDN |
 | `assets/fonts/` | Barlow (body), Barlow Condensed (headlines), Permanent Marker (tape labels only) |
@@ -57,9 +57,17 @@ The home page OPR and world rank come from the FTCScout API (`api.ftcscout.org`)
 - **Reduced motion:** visitors who turn on reduced motion in their system settings get no smooth scroll, no explode animation and no transitions.
 - **Page transitions** use the browser's own view transitions in Chrome, Edge and Safari 18.2+, and a blue wipe everywhere else.
 
+## The home page film
+
+Scrolling the home page plays a sequence: a studio backdrop rolls down, the camera pushes in on the Limelight with a wide lens and swings around it, then cranes over the flywheel, looks down on the turret, tracks a Swyft module as it slides out, and stops at the intake. Then it pulls back, the robot comes apart with tape labels, goes back together, and the backdrop rolls up again.
+
+Every shot is one line in the `KEYS` list in `assets/js/home.js`: `p` is how far down the scroll (0 to 1), `at` is the part the camera is near, `cam` and `look` are offsets from that part (x = right side, y = up, z = towards the intake), `fov` is the lens (higher = wider, more fisheye), and `card` is which part's text appears.
+
+While the model downloads, a tape label shows "Loading Apotheosis" with a percentage.
+
 ## The 3D robot
 
-The robot is the real Apotheosis assembly ("Iteration 3 Copy 1" in the Bot_CAD (3&4) Onshape document). Computers load `apotheosis.glb` (10.7 MB, every part including fasteners). Phones load `apotheosis-phone.glb` (3.6 MB, fasteners removed and fewer triangles). The computer copy had a very light cleanup pass that only removes triangles changing the surface by under about 0.1 mm, because the untouched export was too big for Cloudflare's 25 MiB file limit.
+The robot is the real Apotheosis assembly ("Iteration 3 Copy 1" in the Bot_CAD (3&4) Onshape document). Computers load `apotheosis.glb` (10 MB, every part including fasteners). Phones load `apotheosis-phone.glb` (4 MB, fasteners removed and fewer triangles). The size is 17 × 12 in. Colours were chosen part by part and live in `COLOURS` in `robot3d.js`. The robot page has a red / blue alliance switch for the number plates. The computer copy had a very light cleanup pass that only removes triangles changing the surface by under about 0.1 mm, because the untouched export was too big for Cloudflare's 25 MiB file limit.
 
 Parts are grouped automatically into drive, chassis, turret, shooter, vision, intake, hubs and battery, using part names and positions. To update the model after a CAD change, see `assets/models/README.md`.
 

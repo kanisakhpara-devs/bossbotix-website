@@ -1,12 +1,14 @@
 // Robot page: drag to spin, slider to explode, buttons to isolate a part.
-import { createRobot, PARTS } from "./robot3d.js";
+import { createRobot, PARTS, setAlliance } from "./robot3d.js";
 
 const canvas = document.getElementById("viewer-canvas");
 if (canvas) {
   const robot = createRobot(canvas);
   const t = robot.target;
-  t.dist = 7.2;
+  t.dist = robot.state.dist = 7.2;
   t.tilt = 0.38;
+  t.shift = robot.state.shift = 0;
+  t.shiftY = robot.state.shiftY = 0;
 
   const slider = document.getElementById("explode-range");
   slider.addEventListener("input", () => {
@@ -36,6 +38,13 @@ if (canvas) {
       requestAnimationFrame(spin);
     })();
   }
+
+  // red / blue alliance number plates
+  document.querySelectorAll("[data-alliance]").forEach((b) => b.addEventListener("click", () => {
+    setAlliance(b.dataset.alliance);
+    document.querySelectorAll("[data-alliance]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    window.BBX?.sound?.tick();
+  }));
 
   // part buttons
   const list = document.getElementById("part-list");

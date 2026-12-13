@@ -14,7 +14,9 @@ import {
 // The real robot, exported from Onshape and processed for the web.
 // Phones get a lighter copy (fasteners removed, fewer triangles).
 const PHONE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
-export const MODEL_URL = PHONE ? "assets/models/apotheosis-phone.glb" : "assets/models/apotheosis.glb";
+// Bump MODEL_VERSION whenever you replace the .glb files, so browsers fetch the new ones.
+const MODEL_VERSION = "5";
+export const MODEL_URL = (PHONE ? "assets/models/apotheosis-phone.glb" : "assets/models/apotheosis.glb") + "?v=" + MODEL_VERSION;
 
 // Part list. Edit names and descriptions here.
 // If you export a real model, name the top-level parts in Onshape with these

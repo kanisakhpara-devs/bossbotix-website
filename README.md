@@ -49,6 +49,10 @@ Anything with `data-split` gets the letter-by-letter headline animation (keep it
 
 The home page OPR and world rank come from the FTCScout API (`api.ftcscout.org`) when the page loads, cached in the visitor's browser for 6 hours. If FTCScout is down, the numbers already written in `index.html` stay on screen. The team number is set near the bottom of `assets/js/site.js` (`const TEAM = 33829`). Until BossBotix plays its first 2026–27 event, it shows the 2025–26 numbers and the browser console logs one harmless 404 from the 2026 lookup.
 
+## Updating the model files
+
+After replacing `apotheosis.glb` or `apotheosis-phone.glb`, raise `MODEL_VERSION` near the top of `assets/js/robot3d.js` by one. Otherwise some visitors keep seeing the old model.
+
 ## Things that are on purpose
 
 - **Boot intro** plays once per browser session. Click it to skip.
@@ -67,7 +71,7 @@ While the model downloads, a tape label shows "Loading Apotheosis" with a percen
 
 ## The 3D robot
 
-The robot is the real Apotheosis assembly ("Iteration 3 Copy 1" in the Bot_CAD (3&4) Onshape document). Computers load `apotheosis.glb` (10 MB, every part including fasteners). Phones load `apotheosis-phone.glb` (4 MB, fasteners removed and fewer triangles). The size is 17 × 12 in. Colours were chosen part by part and live in `COLOURS` in `robot3d.js`. The robot page has a red / blue alliance switch for the number plates. The computer copy had a very light cleanup pass that only removes triangles changing the surface by under about 0.1 mm, because the untouched export was too big for Cloudflare's 25 MiB file limit.
+The robot is the real Apotheosis assembly ("Iteration 3 Copy 1" in the Bot_CAD (3&4) Onshape document). Computers load `apotheosis.glb` (10 MB, every part including fasteners). Phones load `apotheosis-phone.glb` (4 MB, fasteners removed and fewer triangles). The size is 15 × 12 in. Colours were chosen part by part and live in `COLOURS` in `robot3d.js`. The robot page has a red / blue alliance switch for the number plates. The computer copy had a very light cleanup pass that only removes triangles changing the surface by under about 0.1 mm, because the untouched export was too big for Cloudflare's 25 MiB file limit.
 
 Parts are grouped automatically into drive, chassis, turret, shooter, vision, intake, hubs and battery, using part names and positions. To update the model after a CAD change, see `assets/models/README.md`.
 

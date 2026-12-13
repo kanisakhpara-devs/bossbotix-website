@@ -17,3 +17,6 @@
 
 /assets/js/*
   Cache-Control: public, max-age=3600
+
+/assets/models/*
+  Cache-Control: public, max-age=2592000

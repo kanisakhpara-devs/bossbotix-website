@@ -8,13 +8,13 @@ import {
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture,
   DirectionalLight, HemisphereLight, PMREMGenerator,
   ACESFilmicToneMapping, SRGBColorSpace, MathUtils,
-  GLTFLoader, RoomEnvironment, RoundedBoxGeometry,
+  GLTFLoader, RoomEnvironment, RoundedBoxGeometry, MeshoptDecoder,
 } from "../vendor/three.min.js";
 
-// Set this to "assets/models/apotheosis.glb" once you have exported the real
-// robot from Onshape (see assets/models/README.md). Until then the built-in
-// stand-in model is used.
-export const MODEL_URL = null;
+// The real robot, exported from Onshape and processed for the web.
+// Phones get a lighter copy (fasteners removed, fewer triangles).
+const PHONE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
+export const MODEL_URL = PHONE ? "assets/models/apotheosis-phone.glb" : "assets/models/apotheosis.glb";
 
 // Part list. Edit names and descriptions here.
 // If you export a real model, name the top-level parts in Onshape with these
@@ -27,19 +27,19 @@ export const PARTS = [
   { id: "vision",      no: "04", name: "Limelight vision", desc: "Reads the AprilTags on the field to find the goal and feed the turret." },
   { id: "chassis",     no: "05", name: "Tilting chassis",  desc: "Tilts to fit the parking box and leave room for an alliance partner, so both robots score parking." },
   { id: "intake",      no: "06", name: "Intake",           desc: "Front rollers that pull game pieces in and feed the shooter." },
-  { id: "electronics", no: "07", name: "Control Hub",      desc: "The robot's brain: runs the code and talks to every motor and sensor." },
+  { id: "electronics", no: "07", name: "Control and Expansion Hubs", desc: "The robot's brain: runs our code and talks to every motor and sensor." },
   { id: "battery",     no: "08", name: "Battery",          desc: "12 V pack, mounted low to keep the centre of gravity down." },
 ];
 
 // Where each part flies to when fully exploded (scene units, robot is ~1.5 wide).
 const OFFSETS = {
   chassis:     [0, 0, 0],
-  intake:      [0, 0.05, 1.25],
-  electronics: [0, 0.75, -1.15],
-  battery:     [0, -0.9, -0.2],
-  turret:      [0, 0.85, 0],
-  shooter:     [0, 1.65, 0.05],
-  vision:      [0, 2.35, 0.55],
+  intake:      [0, 0.1, 1.15],
+  electronics: [0, 1.05, -1.25],
+  battery:     [0, -0.75, -0.6],
+  turret:      [0, 0.75, 0],
+  shooter:     [0, 1.45, -0.15],
+  vision:      [0, 2.25, 0.55],
 };
 const S = 0.1; // inches to scene units
 
@@ -197,23 +197,21 @@ async function tryLoadGLB(url) {
     const head = await fetch(url, { method: "HEAD" });
     const type = head.headers.get("content-type") || "";
     if (!head.ok || type.includes("text/html")) return null;
-    const gltf = await new GLTFLoader().loadAsync(url);
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const gltf = await loader.loadAsync(url);
     return gltf.scene;
   } catch { return null; }
 }
 
 function useGLB(scene) {
-  // Fit the model to ~1.6 units wide, sit it on the floor, and map named parts.
+  // The file is already centred, sitting on the floor, intake towards +Z,
+  // with top-level groups named after the PARTS ids. Fit it to ~1.6 units.
   const root = new Group();
   const groups = {};
-  scene.updateMatrixWorld(true);
   const bb = new Box3().setFromObject(scene);
   const size = bb.getSize(new Vector3());
-  const center = bb.getCenter(new Vector3());
   const k = 1.6 / Math.max(size.x, size.z);
-  scene.position.x -= center.x;
-  scene.position.y -= bb.min.y;
-  scene.position.z -= center.z;
   const holder = new Group();
   holder.add(scene);
   holder.scale.setScalar(k);
@@ -221,9 +219,39 @@ function useGLB(scene) {
   root.add(holder);
   for (const child of [...scene.children]) {
     const id = (child.name || "").toLowerCase().split(/[^a-z]/)[0];
-    if (OFFSETS[id] || id === "drive") {
-      groups[id] = child;
-      child.userData.offset = new Vector3(...(OFFSETS[id] || [0, -0.35, 0])).divideScalar(k);
+    if (!(id in OFFSETS) && id !== "drive") continue;
+    groups[id] = child;
+    // each group gets its own materials so one part can be highlighted alone
+    const cache = new Map();
+    child.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!cache.has(o.material)) {
+        const m = o.material.clone();
+        // Onshape's light greys read as white plastic on screen. Match the
+        // CAD view instead: dark anodised plates, mid-grey hardware, and keep
+        // the real colours (green wheels, yellow motors, the blue plate).
+        const hsl = {}; m.color.getHSL(hsl);
+        if (hsl.s < 0.15) {
+          if (hsl.l > 0.55) m.color.set(0x34393f);
+          else if (hsl.l > 0.3) m.color.set(0x6d737a);
+          else m.color.set(0x1d2126);
+          m.metalness = 0.55; m.roughness = 0.42;
+        } else if (hsl.h > 0.5 && hsl.h < 0.62) {
+          m.color.set(0x1f55c9); m.metalness = 0.1; m.roughness = 0.5;
+        } else {
+          m.metalness = Math.min(0.3, m.metalness ?? 0); m.roughness = Math.max(0.4, m.roughness ?? 0.5);
+        }
+        cache.set(o.material, m);
+      }
+      o.material = cache.get(o.material);
+    });
+    if (id === "drive") {
+      for (const corner of child.children) {
+        const c = new Box3().setFromObject(corner).getCenter(new Vector3()).sub(new Box3().setFromObject(scene).getCenter(new Vector3()));
+        corner.userData.offset = new Vector3(Math.sign(c.x) * 0.6, -0.25, Math.sign(c.z) * 0.6).divideScalar(k);
+      }
+    } else {
+      child.userData.offset = new Vector3(...OFFSETS[id]).divideScalar(k);
     }
   }
   return { root, groups };
@@ -238,31 +266,34 @@ export function createRobot(canvas, { onFrame } = {}) {
 
   const scene = new Scene();
   scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.7;
+  scene.environmentIntensity = 1.1;
   const key = new DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4); scene.add(key);
   const rim = new DirectionalLight(0x56aeff, 1.6); rim.position.set(-4, 3, -5); scene.add(rim);
   scene.add(new HemisphereLight(0xffffff, 0x0a0c0f, 0.4));
 
   const camera = new PerspectiveCamera(30, 1, 0.1, 100);
   const pivot = new Group(); scene.add(pivot);
-  let model = buildProcedural();
+  let model = { root: new Group(), groups: {} };
   pivot.add(model.root);
   pivot.add(contactShadow());
-
-  for (const g of Object.values(model.groups)) g.userData.home = g.position.clone();
-  model.groups.drive.children.forEach((m) => (m.userData.home = m.position.clone()));
-
-  tryLoadGLB(MODEL_URL).then((glb) => {
-    if (!glb) return;
-    pivot.remove(model.root);
-    model = useGLB(glb);
+  const setHomes = () => {
     for (const g of Object.values(model.groups)) g.userData.home = g.position.clone();
+    model.groups.drive?.children.forEach((m) => (m.userData.home = m.position.clone()));
+  };
+  const loaded = tryLoadGLB(MODEL_URL).then((glb) => {
+    pivot.remove(model.root);
+    model = glb ? useGLB(glb) : buildProcedural();
+    setHomes();
     pivot.add(model.root);
+    model.root.scale.setScalar(0.001);
+    reveal = 0;
+    canvas.dispatchEvent(new CustomEvent("robot-ready", { detail: { real: !!glb } }));
+    return !!glb;
   });
 
   const state = { explode: 0, rotY: -0.6, tilt: 0.32, dist: 7, shift: 0.2, shiftY: 0, focus: null, spin: 1 };
   const target = { ...state };
-  let w = 0, h = 0, running = false, visible = true, last = performance.now();
+  let w = 0, h = 0, running = false, visible = true, last = performance.now(), reveal = 1;
 
   function resize() {
     const r = canvas.getBoundingClientRect();
@@ -305,6 +336,7 @@ export function createRobot(canvas, { onFrame } = {}) {
       if (o.userData.flywheel) o.rotation.x -= dt * 22 * state.spin;
     });
 
+    if (reveal < 1) { reveal = Math.min(1, reveal + dt * 1.6); const r = 1 - Math.pow(1 - reveal, 3); model.root.scale.setScalar(0.85 + 0.15 * r); model.root.position.y = (1 - r) * -0.15; }
     pivot.rotation.y = state.rotY;
     const d = state.dist;
     const ly = 0.35 + e * 0.65;
@@ -315,15 +347,13 @@ export function createRobot(canvas, { onFrame } = {}) {
   }
 
   const tmpV = new Vector3();
+  const tmpB = new Box3();
   function project(id) {
     const g = model.groups[id];
     if (!g) return null;
-    const src = id === "drive" ? g.children[1] || g : g;
-    src.updateMatrixWorld(true);
-    tmpV.set(0, 0, 0);
-    let n = 0;
-    src.traverse((o) => { if (o.isMesh && n < 6) { const p = new Vector3(); o.getWorldPosition(p); tmpV.add(p); n++; } });
-    if (n) tmpV.divideScalar(n);
+    tmpB.setFromObject(g);
+    if (tmpB.isEmpty()) return null;
+    tmpB.getCenter(tmpV);
     tmpV.project(camera);
     return { x: (tmpV.x * 0.5 + 0.5) * w, y: (-tmpV.y * 0.5 + 0.5) * h };
   }
@@ -343,5 +373,5 @@ export function createRobot(canvas, { onFrame } = {}) {
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   start();
 
-  return { target, state, start, stop, project, renderOnce: () => { apply(1); renderer.render(scene, camera); } };
+  return { target, state, start, stop, project, loaded, renderOnce: () => { apply(1); renderer.render(scene, camera); } };
 }

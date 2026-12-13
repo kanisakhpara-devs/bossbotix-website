@@ -160,7 +160,7 @@
       const t = e.target.closest(hoverables);
       if (!t) return;
       ring.classList.add("hover");
-      label.textContent = t.dataset.cursor || "";
+      label.innerHTML = t.dataset.cursor ? `<span class="tape">${t.dataset.cursor}</span>` : "";
       label.style.opacity = t.dataset.cursor ? 1 : 0;
       sound.hover();
     });
@@ -220,10 +220,10 @@
     const boot = document.createElement("div");
     boot.className = "boot";
     boot.setAttribute("aria-hidden", "true");
-    boot.innerHTML = `<div class="boot-inner"><div class="boot-num">33829</div><div class="boot-log"></div><div class="boot-bar"><i></i></div></div>`;
+    boot.innerHTML = `<div class="boot-inner"><span class="plate">33829</span><div class="boot-log"></div><div class="boot-bar"><i></i></div></div>`;
     document.body.appendChild(boot);
     const log = boot.querySelector(".boot-log");
-    const lines = ["Control Hub online", "Swyft Drive x4 ok", "Limelight: AprilTags locked", "Flywheel spinning up", "BossBotix ready"];
+    const lines = ["Battery connected", "Control Hub online", "Limelight sees the AprilTags", "Flywheel spinning up", "Ready to drive"];
     // Timers, not the GSAP ticker, so a slow first frame can't skip the intro.
     const bar = boot.querySelector(".boot-bar i");
     const step = 260, total = lines.length * step;
@@ -232,7 +232,7 @@
     bar.style.transition = `width ${total}ms cubic-bezier(0.45, 0, 0.55, 1)`;
     requestAnimationFrame(() => requestAnimationFrame(() => (bar.style.width = "100%")));
     lines.forEach((l, i) => timers.push(setTimeout(() => {
-      log.insertAdjacentHTML("beforeend", `<div>&gt; ${l} <span class="ok">[ok]</span></div>`);
+      log.insertAdjacentHTML("beforeend", `<div>${l} <span class="ok">ok</span></div>`);
       sound.tick();
     }, i * step)));
     function finish() {
@@ -267,7 +267,7 @@
       });
       if (tag) {
         tag.classList.add("on");
-        tag.textContent = `Live from FTCScout · ${d.season}–${String(d.season + 1).slice(2)} season`;
+        tag.textContent = `Live from FTCScout, ${d.season}–${String(d.season + 1).slice(2)} season`;
       }
     };
     statEls.forEach((el) => ScrollTrigger.create({ trigger: el, start: "top 90%", once: true, onEnter: () => (el.dataset.counted = "1") }));

@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Apotheosis · BossBotix FTC #33829</title>
+<title>Apotheosis, BossBotix FTC 33829</title>
 <meta name="description" content="Apotheosis, BossBotix's 2025–26 FTC robot: flywheel shooter, auto-tracking turret, Limelight vision and Swyft Drive.">
-<meta name="theme-color" content="#0a0c0f">
-<meta property="og:title" content="Apotheosis · BossBotix FTC #33829">
+<meta name="theme-color" content="#d6d8db">
+<meta property="og:title" content="Apotheosis, BossBotix FTC 33829">
 <meta property="og:description" content="Apotheosis, BossBotix's 2025–26 FTC robot: flywheel shooter, auto-tracking turret, Limelight vision and Swyft Drive.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bossbotix.org/robot.html">
 <link rel="canonical" href="https://bossbotix.org/robot.html">
 <link rel="icon" href="assets/img/mark.svg" type="image/svg+xml">
-<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/barlow-condensed-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/vendor/lenis.css">
 <link rel="stylesheet" href="assets/css/style.css">
 <script>
@@ -35,7 +36,7 @@
 <body>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="index.html" aria-label="BossBotix home"><img src="assets/img/lockup-light.svg" alt="BossBotix" width="96" height="36"></a>
+    <a class="brand" href="index.html" aria-label="BossBotix home"><img src="assets/img/lockup-dark.svg" alt="BossBotix" width="101" height="38"></a>
     <nav class="nav" aria-label="Main">
       <a href="robot.html" aria-current="page">Robot</a>
       <a href="team.html">Team</a>
@@ -46,58 +47,53 @@
       <a href="contact.html">Contact</a>
     </nav>
     <div class="header-tools">
-      <button class="icon-btn" type="button" data-sound-toggle aria-pressed="false" data-cursor="Sound"><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span><span class="label">Sound off</span></button>
-      <a class="btn small magnetic" href="sponsors.html">Sponsor us <span class="arrow">&rarr;</span></a>
-      <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-label="Menu">Menu</button>
+      <button class="sound-btn" type="button" data-sound-toggle aria-pressed="false"><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span><span class="label">Sound off</span></button>
+      <button class="sound-btn menu-btn" type="button" aria-expanded="false">Menu</button>
     </div>
   </div>
 </header>
 <main>
   <section class="page-hero">
     <div class="wrap">
-      <span class="mono gold" data-reveal>2025–26 · DECODE season</span>
-      <h1 class="display h-xl" data-split data-split-now>Apotheosis</h1>
-      <p class="lede" data-reveal="0.2" style="margin-top:28px">Our rookie robot. A flywheel shooter on an auto-tracking turret that scores from anywhere on the field, even while moving.</p>
+      <h1 class="t-page" data-split data-split-now>Apotheosis</h1>
+      <p class="lede">Our 2025–26 robot for the DECODE season. A flywheel shooter on a turret that aims itself, so it scores from anywhere on the field, even on the move.</p>
     </div>
   </section>
-  <section class="section" style="padding-top:0">
+  <section class="section section-tight">
     <div class="wrap">
-      <div class="viewer" data-reveal>
+      <div class="viewer">
         <canvas id="viewer-canvas" aria-label="3D model of Apotheosis. Drag to rotate." data-cursor="Drag"></canvas>
-        <div class="viewer-ui mono">
-          <span class="muted">Drag to spin</span>
-          <label style="display:flex;align-items:center;gap:12px">Explode <input id="explode-range" type="range" min="0" max="100" value="0"></label>
+        <span class="tape">Drag me</span>
+        <div class="viewer-ui">
+          <span class="muted">Straight from our Onshape CAD</span>
+          <label>Take it apart <input id="explode-range" type="range" min="0" max="100" value="0"></label>
         </div>
       </div>
       <div class="parts" id="part-list"></div>
     </div>
   </section>
 
-  <section class="section">
-    <div class="wrap grid-2">
-      <div>
-        <span class="mono gold" data-reveal>Specs</span>
-        <h2 class="display h-md" data-split style="margin-top:20px">Fifteen inches of problem solving.</h2>
-      </div>
-      <table class="spec-table" data-reveal>
+  <section class="section section-tight">
+    <div class="wrap split-2">
+      <h2 class="t-section">Fifteen inches of problem solving.</h2>
+      <table class="spec-table">
         <tr><th>Season</th><td>2025–26, DECODE</td></tr>
         <tr><th>Width</th><td>15 in</td></tr>
         <tr><th>Drivetrain</th><td>Swyft Drive v2 modules</td></tr>
         <tr><th>Vision</th><td>Limelight camera tracking AprilTags</td></tr>
         <tr><th>Scoring</th><td>Flywheel shooter on an auto-tracking turret</td></tr>
-        <tr><th>Endgame</th><td>Tilting chassis that fits the parking box with room for an alliance partner</td></tr>
-        <tr><th>Best event</th><td>Ranked 1 of 26 at the Mumbai regional, 6–0–0, high score 238</td></tr>
+        <tr><th>Endgame</th><td>Tilting chassis that fits the parking box and leaves room for an alliance partner</td></tr>
+        <tr><th>Best event</th><td>1st of 26 at the Mumbai regional, 6–0–0, high score 238</td></tr>
       </table>
     </div>
   </section>
-  <section class="cta">
+  <section class="on-steel cta">
     <div class="wrap">
-      <span class="mono gold" data-reveal>Sponsorship</span>
-      <h2 class="display h-lg" data-split style="margin-top:20px">Put your name on the next one.</h2>
-      <p class="lede" data-reveal style="margin-top:24px">Every rupee goes to outreach: funding new FTC teams, robot demos and teaching younger students to build and code.</p>
-      <div class="actions" data-reveal>
-        <a class="btn magnetic" href="sponsors.html" data-cursor="Tiers">See sponsor tiers <span class="arrow">&rarr;</span></a>
-        <a class="btn ghost magnetic" href="mailto:bossbotix@dbis.in">bossbotix@dbis.in</a>
+      <h2 class="t-section" data-split>Help us fund three new teams this season.</h2>
+      <p>Sponsor money pays for outreach, not our robot: new FTC teams, demos for students who have never seen a robot, and build classes for younger kids.</p>
+      <div class="actions">
+        <a class="btn" href="sponsors.html" data-cursor="Tiers">See sponsor tiers</a>
+        <a class="btn line" href="mailto:bossbotix@dbis.in">Email bossbotix@dbis.in</a>
       </div>
     </div>
   </section>
@@ -106,21 +102,21 @@
   <div class="wrap">
     <div class="footer-grid">
       <div>
-        <img src="assets/img/lockup-light.svg" alt="BossBotix" width="140" height="53" style="margin-bottom:18px">
-        <p class="muted" style="max-width:36ch">FIRST Tech Challenge team #33829 from Don Bosco International School, Mumbai.</p>
+        <img src="assets/img/lockup-light.svg" alt="BossBotix" width="150" height="56" style="margin-bottom:18px">
+        <p style="max-width:34ch">FIRST Tech Challenge team 33829, from Don Bosco International School in Matunga, Mumbai.</p>
       </div>
-      <div class="footer-links mono">
+      <div class="footer-links">
         <a href="robot.html">Robot</a><a href="team.html">Team</a><a href="season.html">Season</a><a href="outreach.html">Outreach</a><a href="news.html">News</a>
       </div>
-      <div class="footer-links mono">
+      <div class="footer-links">
         <a href="sponsors.html">Sponsor us</a><a href="contact.html">Contact</a>
         <a href="https://www.instagram.com/ftc_bossbotix/" target="_blank" rel="noopener">Instagram</a>
-        <a href="https://ftcscout.org/teams/33829" target="_blank" rel="noopener">FTCScout</a>
+        <a href="https://ftcscout.org/teams/33829" target="_blank" rel="noopener">Our stats on FTCScout</a>
       </div>
     </div>
-    <div class="footer-base mono">
-      <span>&copy; <span data-year>2026</span> BossBotix FTC #33829</span>
-      <span style="display:flex;align-items:center;gap:12px"><img class="crest" src="assets/img/school-crest.png" alt="Don Bosco International School crest" width="44" height="55"> Don Bosco International School</span>
+    <div class="footer-base">
+      <span>&copy; <span data-year>2026</span> BossBotix</span>
+      <span class="footer-school"><img class="crest" src="assets/img/school-crest.png" alt="Don Bosco International School crest" width="40" height="50"> Don Bosco International School</span>
     </div>
   </div>
 </footer>

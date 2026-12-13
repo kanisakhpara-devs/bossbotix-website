@@ -1,52 +1,18 @@
-# Putting the real robot on the site
+# Updating the robot model
 
-The site shows a stand-in robot until a file called `apotheosis.glb` is placed in this folder and switched on.
+`apotheosis.glb` (computers) and `apotheosis-phone.glb` (phones) come from the "Iteration 3 Copy 1" assembly in the Bot_CAD (3&4) Onshape document.
 
-## 1. Name the parts in Onshape
+## When the CAD changes
 
-In the Apotheosis assembly, group the robot into top-level sub-assemblies (or parts) named exactly:
+1. In Onshape, right-click the assembly tab and choose Export.
+2. Format **GLTF**, tick **Export models oriented Y axis up**, tick **Compress**, Resolution **Coarse** (or Custom: distance tolerance 0.0004 m, angular tolerance 12 degrees). Download.
+3. The file Onshape gives you may end in `.glb` but is really a text `.gltf`. Rename it to `export.gltf` and put it in this repo's root folder (don't commit it, it's huge).
+4. Once, install the tools: `npm i @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions draco3dgltf meshoptimizer`
+5. Run: `node tools/process-model.mjs export.gltf assets/models/apotheosis.glb assets/models/apotheosis-phone.glb`
+6. Delete `export.gltf` and `node_modules`, then commit the two new `.glb` files.
 
-| Name | What goes in it |
-|---|---|
-| `drive` | The four Swyft Drive modules |
-| `chassis` | Frame, deck, tilt hinge |
-| `turret` | Turret bearing and plate |
-| `shooter` | Flywheel, hood, shooter plates, motor |
-| `vision` | Limelight and its mount |
-| `intake` | Intake rollers and side plates |
-| `electronics` | Control Hub, Expansion Hub, wiring board |
-| `battery` | Battery and its holder |
+## How parts are grouped
 
-The name only has to start with the word, so `turret v3` also works. Anything not named this way still shows up, it just doesn't move when the robot explodes.
+The script sorts every part into drive, chassis, turret, shooter, vision, intake, electronics or battery, using the part name (Limelight, Control Hub, 6inchBearing, Tread...) and its position (anything above the turret bearing is shooter, the front section is intake, and so on). The rules are in the `classify` function in `tools/process-model.mjs`. If you rename or move things in CAD and a part lands in the wrong group, adjust that function.
 
-## 2. Export
-
-Right-click the assembly tab, Export, format **GLTF**, and download it as a `.glb` file. Hide fasteners first if you can; they add a lot of size for no visual gain.
-
-## 3. Shrink it
-
-Keep the file under about 5 MB so phones load it quickly:
-
-```
-npx @gltf-transform/cli optimize apotheosis-raw.glb apotheosis.glb --compress quantize --texture-compress webp
-```
-
-## 4. Switch it on
-
-Save the result here as `assets/models/apotheosis.glb`, then in `assets/js/robot3d.js` change
-
-```
-export const MODEL_URL = null;
-```
-
-to
-
-```
-export const MODEL_URL = "assets/models/apotheosis.glb";
-```
-
-Reload the site. If the file is missing or broken, the site falls back to the stand-in model on its own.
-
-## 5. Tune the explode
-
-The directions each part flies in are in the `OFFSETS` list near the top of `robot3d.js` (x = sideways, y = up, z = towards the front). Adjust them until nothing overlaps.
+How far each group flies apart is set by `OFFSETS` near the top of `assets/js/robot3d.js` (x = sideways, y = up, z = towards the intake).

@@ -10,15 +10,16 @@ Team website for BossBotix, FTC #33829. Plain HTML, CSS and JavaScript with no b
 | `robot.html` | 3D robot viewer (drag to spin, slider to explode, buttons to isolate a part) |
 | `team.html`, `season.html`, `outreach.html`, `news.html`, `sponsors.html`, `contact.html` | The other pages |
 | `404.html` | Shown for any address that doesn't exist |
-| `assets/css/style.css` | All styling. Colours and fonts are at the top under `:root` |
+| `assets/css/style.css` | All styling. The palette is at the top under `:root`: field-tile grey, plate steel, number-plate blue, tape yellow |
 | `assets/js/site.js` | Smooth scroll, reveals, kinetic headlines, cursor, boot intro, page transitions, sound, live FTCScout stats |
 | `assets/js/robot3d.js` | The 3D robot: parts list, names, descriptions, explode directions |
 | `assets/js/home.js` | Home page scroll choreography |
 | `assets/js/viewer.js` | Robot page viewer controls |
 | `assets/vendor/` | three.js, GSAP, ScrollTrigger and Lenis, stored locally so the site never depends on a CDN |
-| `assets/fonts/` | Archivo (headings and body) and IBM Plex Mono (labels) |
+| `assets/fonts/` | Barlow (body), Barlow Condensed (headlines), Permanent Marker (tape labels only) |
 | `assets/img/` | Logos and the school crest |
-| `assets/models/` | Put the real robot model here (see the README in that folder) |
+| `assets/models/` | The robot from Onshape: `apotheosis.glb` for computers, `apotheosis-phone.glb` for phones |
+| `tools/process-model.mjs` | Turns a new Onshape export into those two files |
 | `_headers` | Cache and security headers for Cloudflare |
 
 ## Running it on your computer
@@ -36,13 +37,13 @@ Then open http://localhost:8000. Any other static server works too (`npx serve` 
 Text lives directly in each HTML file. Search for the sentence you want to change and edit it.
 
 - **News post:** in `news.html`, copy the whole `<article class="post">` block, paste it above the existing one, and change the date and text.
-- **Team photo:** put the photo in `assets/img/team/` and in `team.html` replace the initials inside `<div class="photo">KS</div>` with `<img src="assets/img/team/kanishq.jpg" alt="Kanishq Sakhpara">`. Use portrait photos, same wall and lighting for everyone.
+- **Team photo:** put the photo in `assets/img/team/` and in `team.html` replace the tape label inside `<div class="photo">...</div>` with `<img src="assets/img/team/kanishq.jpg" alt="Kanishq Sakhpara">`. Use portrait photos, same wall and lighting for everyone.
 - **Roles:** in `team.html`, the line under each name.
 - **Robot parts text:** the `PARTS` list at the top of `assets/js/robot3d.js`. It feeds both the home page callouts and the robot page buttons.
 - **Season results:** `season.html`, and the four numbers in the stats strip on `index.html`.
 - **Sponsor tiers:** `sponsors.html`. When you get sponsors, add a logo row there and on the home page.
 
-Anything with `data-reveal` fades up on scroll. Anything with `data-split` gets the letter-by-letter headline animation. Anything with `data-count="238"` counts up to that number. Buttons with the class `magnetic` follow the cursor.
+Anything with `data-split` gets the letter-by-letter headline animation (keep it to page titles). Anything with `data-count="238"` counts up to that number. Add `data-cursor="Word"` to a link to show that word on tape next to the cursor. For a handwritten tape label, use `<span class="tape">text</span>`; use them sparingly or they stop meaning anything.
 
 ## Live stats
 
@@ -52,13 +53,15 @@ The home page OPR and world rank come from the FTCScout API (`api.ftcscout.org`)
 
 - **Boot intro** plays once per browser session. Click it to skip.
 - **Sound** is off by default. Visitors turn it on with the button in the header, and the choice is remembered.
-- **Custom cursor** only appears on computers with a mouse, never on phones.
+- **Custom cursor** is a CAD-style crosshair, only on computers with a mouse, never on phones.
 - **Reduced motion:** visitors who turn on reduced motion in their system settings get no smooth scroll, no explode animation and no transitions.
-- **Page transitions** use the browser's own view transitions in Chrome, Edge and Safari 18.2+, and a gold wipe everywhere else.
+- **Page transitions** use the browser's own view transitions in Chrome, Edge and Safari 18.2+, and a blue wipe everywhere else.
 
-## The 3D robot is a stand-in
+## The 3D robot
 
-The robot on the site is a simplified model built in code. It has the right layout (Swyft Drive modules, turret, flywheel shooter, Limelight, intake, hubs, battery) but it is not the real CAD. Replace it with the Onshape export before you show the site to sponsors. Steps are in `assets/models/README.md`.
+The robot is the real Apotheosis assembly ("Iteration 3 Copy 1" in the Bot_CAD (3&4) Onshape document). Computers load `apotheosis.glb` (10.7 MB, every part including fasteners). Phones load `apotheosis-phone.glb` (3.6 MB, fasteners removed and fewer triangles). The computer copy had a very light cleanup pass that only removes triangles changing the surface by under about 0.1 mm, because the untouched export was too big for Cloudflare's 25 MiB file limit.
+
+Parts are grouped automatically into drive, chassis, turret, shooter, vision, intake, hubs and battery, using part names and positions. To update the model after a CAD change, see `assets/models/README.md`.
 
 ## One-time setup
 

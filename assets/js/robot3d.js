@@ -20,7 +20,7 @@ import { addWear, WEAR_KIND } from "./wear.js";
 // Phones get a lighter copy (fasteners removed, fewer triangles).
 const PHONE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
 // Bump MODEL_VERSION whenever you replace the .glb files, so browsers fetch the new ones.
-const MODEL_VERSION = "8";
+const MODEL_VERSION = "9";
 // (window.BBX_MODELS can point somewhere else, used only by private test previews)
 const modelURL = (light) => (window.BBX_MODELS ? window.BBX_MODELS[light ? "light" : "full"] : (light ? "assets/models/apotheosis-phone.glb" : "assets/models/apotheosis.glb") + "?v=" + MODEL_VERSION);
 
@@ -199,37 +199,6 @@ function contactShadow() {
   return m;
 }
 
-// Renders three's studio room into a cube, then unwraps it into a 512 x 256 panorama in memory.
-function studioPanorama(renderer) {
-  const cube = new WebGLCubeRenderTarget(256, { type: HalfFloatType });
-  new CubeCamera(0.05, 50, cube).update(renderer, new RoomEnvironment());
-  const W = 512, H = 256;
-  const rt = new WebGLRenderTarget(W, H, { type: FloatType });
-  const quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
-    uniforms: { cube: { value: cube.texture } },
-    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-    fragmentShader: `uniform samplerCube cube; varying vec2 vUv;
-      void main() {
-        float phi = (vUv.x - 0.5) * 6.28318530718, lat = (vUv.y - 0.5) * 3.14159265359;
-        vec3 d = vec3(cos(phi) * cos(lat), sin(lat), sin(phi) * cos(lat));
-        gl_FragColor = vec4(textureCube(cube, d).rgb, 1.0);
-      }`,
-    depthTest: false, depthWrite: false,
-  }));
-  const s = new Scene(); s.add(quad);
-  const prev = renderer.getRenderTarget();
-  renderer.setRenderTarget(rt);
-  renderer.render(s, new OrthographicCamera(-1, 1, 1, -1, 0, 1));
-  const data = new Float32Array(W * H * 4);
-  renderer.readRenderTargetPixels(rt, 0, 0, W, H, data);
-  renderer.setRenderTarget(prev);
-  rt.dispose(); cube.dispose(); quad.geometry.dispose(); quad.material.dispose();
-  const tex = new DataTexture(data, W, H, RGBAFormat, FloatType);
-  tex.mapping = EquirectangularReflectionMapping;
-  tex.colorSpace = LinearSRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
 
 async function tryLoadGLB(url, onProgress) {
   if (!url) return null;
@@ -250,8 +219,9 @@ async function tryLoadGLB(url, onProgress) {
 export const COLOURS = {
   silver:      { c: 0xa3a9b0, metal: 0.9,  rough: 0.32 },  // plates, decks, channel, intake frame
   darkgrey:    { c: 0x4a4f56, metal: 0.55, rough: 0.48 },  // shooter frame and hood
-  roller:      { c: 0x17191c, metal: 0,    rough: 0.45 },  // vector wheel rollers: smooth black plastic
-  wheelhub:    { c: 0xf2c200, metal: 0,    rough: 0.5 },   // vector wheel body: yellow plastic
+  roller:      { c: 0x4a4f56, metal: 0.1,  rough: 0.85 },  // Swyft wheel rollers
+  wheelhub:    { c: 0xf2c200, metal: 0,    rough: 0.5 },   // intake vector wheels: yellow plastic body
+  vecroller:   { c: 0x17191c, metal: 0,    rough: 0.45 },  // intake vector wheels: smooth black plastic rollers
   digits:      { c: 0xf4f5f6, metal: 0,    rough: 0.5 },   // the raised 33829 on the number plates
   drivebody:   { c: 0x16181b, metal: 0.35, rough: 0.55 },  // Swyft module bodies
   ringgear:    { c: 0x16181b, metal: 0.35, rough: 0.5 },   // turret ring gear
@@ -357,11 +327,10 @@ function useGLB(scene) {
   return { root, groups };
 }
 
-export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
+export function createRobot(canvas, { onFrame } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   // How good can it look on this device? (see quality.js)
   let Q = pickQuality(renderer.getContext());
-  if (!pathTrace) Q = { ...Q, pathTrace: false }; // pages with their own materials opt out
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
   canvas.dataset.quality = Q.name;
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -369,13 +338,7 @@ export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
   renderer.outputColorSpace = SRGBColorSpace;
 
   const scene = new Scene();
-  if (Q.pathTrace) {
-    // the studio as a flat panorama, which both the normal renderer and the path tracer can use
-    try { scene.environment = studioPanorama(renderer); }
-    catch { scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; Q = { ...Q, pathTrace: false }; }
-  } else {
-    scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  }
+  scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.85;
   const key = new DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4); scene.add(key);
   const rim = new DirectionalLight(0x56aeff, 1.6); rim.position.set(-4, 3, -5); scene.add(rim);
@@ -478,7 +441,6 @@ export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
       o.castShadow = !clear; o.receiveShadow = true;
     });
     if (Q.wear) applyWear();
-    if (Q.pathTrace) decompress(model.root);
     pivot.rotation.y = keepRot;
     model.root.scale.setScalar(0.001);
     reveal = 0;
@@ -522,90 +484,12 @@ export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
       o.material = mats.get(keyM);
     });
   }
-  // The file stores positions and normals as compressed integers. The normal renderer
-  // scales them back on the graphics card, but the path tracer reads the raw numbers,
-  // so for ultra we unpack them into plain floats once.
-  function decompress(root) {
-    root.traverse((o) => {
-      if (!o.isMesh) return;
-      const g = o.geometry;
-      for (const name of Object.keys(g.attributes)) {
-        const a = g.attributes[name];
-        if (!a.normalized && !a.isInterleavedBufferAttribute && a.array instanceof Float32Array) continue;
-        const n = a.count, size = a.itemSize, out = new Float32Array(n * size);
-        const get = [a.getX, a.getY, a.getZ, a.getW];
-        for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) out[i * size + c] = get[c].call(a, i);
-        g.setAttribute(name, new BufferAttribute(out, size));
-      }
-    });
-  }
   function updateWear() {
     for (const [f, rest, u] of wearFrames) u.copy(f.matrixWorld).invert().premultiply(rest);
   }
 
-  // Ultra: a path tracer takes over whenever the picture holds still.
-  let lastSampleShown = -1;
-  let capture = null; // { samples, resolve, onProgress } while a photo is being taken
-  const PT_ENV = 1.45, PT_MAX_SAMPLES = 320; // stop refining after this many, to spare the fans
-  let pt = null, ptLoading = false, ptActive = false, ptBuilding = false, ptPose = "", stillFor = 0;
+  let capture = null; // { resolve, onProgress } while a photo is being taken
   const prevCam = new Matrix4(), prevProj = new Matrix4();
-  async function loadPathTracer() {
-    ptLoading = true;
-    try {
-      const { WebGLPathTracer, ParallelMeshBVHWorker } = await import("../vendor/pathtracer.min.js");
-      pt = new WebGLPathTracer(renderer);
-      try { pt.setBVHWorker(new ParallelMeshBVHWorker()); } catch {}
-      pt.tiles.set(2, 2);
-      pt.bounces = 6;
-      pt.transmissiveBounces = 4;
-      pt.filterGlossyFactor = 0.5;
-      pt.minSamples = 3;
-      pt.renderDelay = 0;
-      pt.fadeDuration = 700;
-      pt.renderScale = Math.min(1, 1.5 / renderer.getPixelRatio());
-      // draw the normal picture first (for the floor shadows), then the ray traced robot over it
-      pt.renderToCanvasCallback = (target, r, quad) => {
-        r.render(scene, camera);
-        const ac = r.autoClear; r.autoClear = false;
-        quad.material.blending = NormalBlending;
-        quad.render(r);
-        r.autoClear = ac;
-      };
-    } catch (err) { console.warn("Path tracer unavailable", err); Q = { ...Q, pathTrace: false }; }
-  }
-  function poseKey() {
-    const r = (x) => Math.round(x * 1000);
-    return [r(pivot.rotation.y), r(state.explode), r(state.driveOut), state.focus, r(clock * (Math.max(state.swing, state.focus === "turret" ? 1 : 0) > 0.001 ? 1 : 0)),
-      ...flywheels.map((f) => r(f.rotation.x)), ...intakeWheels.map((f) => r(f.rotation.x)), r(model.root.scale.x)].join(",");
-  }
-  async function beginPathTrace() {
-    const keyNow = poseKey();
-    if (keyNow !== ptPose) {
-      ptBuilding = true;
-      const hidden = [contact, shadowPlane, ...plateBacks.filter((b) => !b.visible)].filter(Boolean);
-      const was = hidden.map((o) => o.visible);
-      contact.visible = false; if (shadowPlane) shadowPlane.visible = false;
-      // the path tracer has no fill light, so it gets a brighter studio to match the normal look
-      const envNormal = scene.environmentIntensity; scene.environmentIntensity = PT_ENV;
-      try { await pt.setSceneAsync(scene, camera); } catch (err) { console.warn(err); Q = { ...Q, pathTrace: false }; }
-      scene.environmentIntensity = envNormal;
-      contact.visible = was[0]; if (shadowPlane) shadowPlane.visible = was[1];
-      ptBuilding = false;
-      if (poseKey() !== keyNow) return; // it moved while we were building
-      ptPose = keyNow;
-    } else {
-      pt.updateCamera();
-    }
-    pt.reset();
-    ptActive = true;
-    lastSampleShown = -1;
-    canvas.dispatchEvent(new CustomEvent("robot-pt", { detail: { on: true, samples: 0 } }));
-  }
-  function endPathTrace() {
-    if (!ptActive) return;
-    ptActive = false;
-    canvas.dispatchEvent(new CustomEvent("robot-pt", { detail: { on: false } }));
-  }
   function cameraMoved() {
     const a = camera.matrixWorld.elements, b = prevCam.elements, c = camera.projectionMatrix.elements, d = prevProj.elements;
     let diff = 0;
@@ -663,7 +547,7 @@ export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
     const e = ease(MathUtils.clamp(state.explode, 0, 1));
 
     fading = false;
-    const adt = state.hold ? 0 : dt; // animations pause while the path tracer works
+    const adt = dt;
     for (const [id, g] of Object.entries(model.groups)) {
       if (id === "drive" && g.children.length && g.children[0].userData.offset) {
         // driveOut slides just the front-right module out for its close-up
@@ -752,31 +636,11 @@ export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
     apply(dt);
     if (wearFrames.length) updateWear();
     const moving = cameraMoved() | settling();
-    if (Q.pathTrace && model.groups && Object.keys(model.groups).length) {
-      if (moving) { stillFor = 0; state.hold = false; endPathTrace(); }
-      else {
-        stillFor += dt;
-        if (stillFor > 0.7) {
-          state.hold = true;
-          if (!pt && !ptLoading) loadPathTracer();
-          else if (pt && !ptActive && !ptBuilding) beginPathTrace();
-        }
-      }
-    }
-    if (ptActive && pt) {
-      pt.pausePathTracing = pt.samples >= (capture ? capture.samples : PT_MAX_SAMPLES);
-      pt.renderScale = capture ? 1 : Math.min(1, 1.5 / renderer.getPixelRatio());
-      pt.renderSample();
-      if ((pt.samples | 0) !== lastSampleShown) { lastSampleShown = pt.samples | 0; canvas.dispatchEvent(new CustomEvent("robot-pt", { detail: { on: true, samples: lastSampleShown } })); }
-    } else {
-      const t0 = performance.now();
-      renderer.render(scene, camera);
-      if (moving) watch(dt * 1000);
-      void t0;
-    }
+    renderer.render(scene, camera);
+    if (moving) watch(dt * 1000);
     if (capture) {
-      const ready = !Q.pathTrace ? !moving : (ptActive && pt && pt.samples >= capture.samples);
-      if (capture.onProgress) capture.onProgress(Q.pathTrace ? Math.min(1, (pt && ptActive ? pt.samples : 0) / capture.samples) : (ready ? 1 : 0));
+      const ready = !moving;
+      if (capture.onProgress) capture.onProgress(ready ? 1 : 0);
       if (ready) { const c = capture; capture = null; canvas.toBlob((b) => c.resolve(b), "image/png"); }
     }
     if (onFrame) onFrame({ state, project, w, h });
@@ -789,12 +653,11 @@ export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   start();
 
-  // Photos: render at an exact size, wait for the picture to settle (and on ultra, for
-  // enough path tracer samples), then hand back a PNG with a transparent background.
+  // Photos: render at an exact size, wait for the picture to settle, then hand back a PNG with a transparent background.
   function setRenderSize(width, height) { fixedSize = width ? { w: width, h: height } : null; resize(); }
   function takePhoto({ samples = 400, onProgress } = {}) {
     return new Promise((resolve) => { capture = { samples, resolve, onProgress }; start(); });
   }
 
-  return { root: () => model.root, renderer, scene, setRenderSize, takePhoto, quality: () => ({ name: Q.name, forced: Q.forced, gpu: Q.auto.gpu, why: Q.auto.why, auto: Q.auto.tier }), target, state, start, stop, project, loaded, anchors: () => anchors, debug: () => ({ pt: pt ? { active: ptActive, building: ptBuilding, samples: pt.samples, compiling: pt.isCompiling, still: stillFor } : (ptLoading ? 'loading' : null), backs: plateBacks.map((b) => [b.position.toArray().map((x) => +x.toFixed(3)), b.geometry.parameters.width.toFixed(3), b.geometry.parameters.height.toFixed(3)]), turret: model.groups.turret?.rotation.y, intakeWheels: intakeWheels.length, intakeRot: intakeWheels[0]?.rotation.x, turretCentre, clock }), renderOnce: () => { apply(1); renderer.render(scene, camera); } };
+  return { root: () => model.root, renderer, scene, setRenderSize, takePhoto, quality: () => ({ name: Q.name, forced: Q.forced, gpu: Q.auto.gpu, why: Q.auto.why, auto: Q.auto.tier }), target, state, start, stop, project, loaded, anchors: () => anchors, debug: () => ({ backs: plateBacks.map((b) => [b.position.toArray().map((x) => +x.toFixed(3)), b.geometry.parameters.width.toFixed(3), b.geometry.parameters.height.toFixed(3)]), turret: model.groups.turret?.rotation.y, intakeWheels: intakeWheels.length, intakeRot: intakeWheels[0]?.rotation.x, turretCentre, clock }), renderOnce: () => { apply(1); renderer.render(scene, camera); } };
 }

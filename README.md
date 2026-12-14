@@ -17,19 +17,19 @@ Team website for BossBotix, FTC #33829. Plain HTML, CSS and JavaScript with no b
 | `assets/css/style.css` | All styling. The palette is at the top under `:root` |
 | `assets/js/site.js` | Smooth scroll, reveals, headlines, cursor, boot intro, page transitions, live FTCScout stats |
 | `assets/js/sound.js` | Sound effects and the background music |
-| `assets/js/robot3d.js` | The 3D robot: parts list, `COLOURS`, alliance plates, explode directions, shadows, path tracer |
+| `assets/js/robot3d.js` | The 3D robot: parts list, `COLOURS`, alliance plates, explode directions, shadows |
 | `assets/js/quality.js` | Picks low / medium / high / ultra graphics for each visitor's device |
 | `assets/js/wear.js` | The surface wear shader (brushed aluminium, powder coat, scratches) for high and ultra |
 | `assets/js/home.js` | The home page film: the `KEYS` shot list |
 | `assets/js/viewer.js` | Robot page viewer controls |
 | `assets/audio/` | Sound effects (Kenney, CC0) |
-| `assets/vendor/` | three.js, GSAP, Lenis, Tone.js and the path tracer, stored locally so the site never depends on a CDN |
+| `assets/vendor/` | three.js, GSAP, Lenis, and Tone.js, stored locally so the site never depends on a CDN |
 | `assets/fonts/` | Barlow, Barlow Condensed, Permanent Marker |
 | `assets/img/` | Logos, the school crest, and `uploads/` for photos added through the editor |
 | `assets/models/` | The robot from Onshape: `apotheosis.glb` for computers, `apotheosis-phone.glb` for phones and weak devices |
 | `tools/process-model.mjs` | Turns a new Onshape export into those two files |
 | `featuretest/` | Experiments that are not linked from the site |
-| `_headers` | Cache, security and cross-origin isolation headers |
+| `_headers` | Cache and security headers |
 
 ## Running it on your computer
 
@@ -86,11 +86,10 @@ Every visitor's device gets one of four levels, picked as the page loads from th
 | Low | Software graphics, small phones | Lighter model, no shadows |
 | Medium | Most phones, laptops with built-in graphics | The standard look |
 | High | Gaming laptops, desktops with a graphics card | Real shadows from the key light, and surface wear: brushed grain on aluminium, powder-coat texture and worn edges on black parts, fine scratches, faint handling marks |
-| Ultra | Strong graphics cards (RTX 3050 and up, RX 6600 and up, Apple M Pro / Max) | Everything in High, plus a path tracer: whenever the picture holds still for under a second, real ray-traced light takes over and sharpens over a few seconds (a "Ray tracing" chip counts the samples). It stops at 320 samples to spare the fans, and hands back to normal rendering the moment anything moves |
+| Ultra | Strong graphics cards (RTX 3050 and up, RX 6600 and up, Apple M Pro / Max) | Everything in High at full resolution, with sharper 4096 px shadows |
 
 The robot page has a Graphics menu to force a level, and adding `?quality=low` (or `medium`, `high`, `ultra`, `auto`) to any address does the same. The choice is remembered in that browser.
 
-The path tracer is three-gpu-pathtracer (MIT licence). Each new shot rebuilds its scene in about a second on a gaming laptop. The `_headers` file turns on cross-origin isolation (`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`) so that rebuild can use every CPU core. If you ever embed something from another site (a YouTube video, say) and it refuses to load, that header is why: either drop the embed or remove those two lines (the path tracer still works, it just rebuilds more slowly).
 
 ## Sound
 

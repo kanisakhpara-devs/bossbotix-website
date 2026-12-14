@@ -192,13 +192,4 @@ function init() {
   update(0);
 }
 
-// "Ray tracing" chip while the path tracer is refining the picture
-{
-  const cv = document.getElementById("robot-canvas");
-  const chip = cv && cv.parentElement.querySelector("[data-pt]");
-  if (chip) cv.addEventListener("robot-pt", (e) => {
-    chip.hidden = !e.detail.on;
-    if (e.detail.on) chip.querySelector("b").textContent = e.detail.samples;
-  });
-}
 

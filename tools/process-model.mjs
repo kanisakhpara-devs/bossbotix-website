@@ -52,6 +52,7 @@ async function build(out, phone) {
   const nearWheel = (c) => wheels.some((w) => Math.hypot(c[0] - w[0], c[1] - w[1], c[2] - w[2]) < 2.6);
   const shaft = info.find((p) => /2106 Series/i.test(p.name) && p.c[1] > 9.8);
 
+  const VEC_SPLIT = Number(process.env.VEC_SPLIT || 0.62);
   function classify(p) {
     const nm = p.name, [x, y, z] = p.c, maxs = Math.max(...p.s);
     // group (what flies apart) and category (what colour it gets)
@@ -60,11 +61,11 @@ async function build(out, phone) {
     if (/battery/i.test(nm)) return ['battery', 'battery'];
     if (/6inchbearing/i.test(nm)) return ['turret', 'bearing'];
     if (/spur gear \(84/i.test(nm)) return ['turret', 'ringgear'];
+    // vector wheels beside the gecko wheels on the intake: one CAD mesh each,
+    // split into a yellow hub and black rollers further down (splitVector)
+    if (/^TTB-0010/i.test(nm)) return ['intake', 'vectorwheel'];
     if (y < 4 && maxs < 4.5 && nearWheel(p.c)) {
-      // vector wheels: yellow plastic hub, smooth black plastic rollers
-      const wd = Math.min(...wheels.map((w) => Math.hypot(p.c[0] - w[0], p.c[1] - w[1], p.c[2] - w[2])));
-      if (/^component1/i.test(nm)) return ['drive', 'wheelhub'];
-      if (/tread|^inner/i.test(nm) || (wd > 1.2 && wd < 1.5 && maxs > 1.2 && maxs < 1.45)) return ['drive', 'roller'];
+      if (/tread/i.test(nm)) return ['drive', 'roller'];
       if (FASTENER.test(nm) && maxs < 1) return ['drive', 'fastener'];
       return ['drive', 'drivebody'];
     }
@@ -106,7 +107,7 @@ async function build(out, phone) {
     if (!catMats.has(key)) {
       // a unique placeholder colour per category stops dedup() from merging
       // categories that share a CAD colour; the site repaints by name anyway
-      const CATS = ['silver','darkgrey','roller','wheelhub','digits','drivebody','ringgear','bearing','gear','shaft','fastener','black','gobilda','hub','intakewheel','flywheel','battery','numberplate','greekplate','polycarb'];
+      const CATS = ['silver','darkgrey','roller','wheelhub','vecroller','digits','drivebody','ringgear','bearing','gear','shaft','fastener','black','gobilda','hub','intakewheel','flywheel','battery','numberplate','greekplate','polycarb'];
       const base = cat === 'vision' && orig ? orig.getBaseColorFactor() : [(CATS.indexOf(cat) + 1) / 40, 0.123, 0.456, 1];
       const m = doc.createMaterial(`cat:${cat}`).setBaseColorFactor(base);
       catMats.set(key, m);
@@ -114,6 +115,17 @@ async function build(out, phone) {
     return catMats.get(key);
   };
   const meshCat = new Map();
+  // each face of a vector wheel: rollers sit out at the rim, the hub is everything inside
+  const splitVector = (mesh) => {
+    const prims = mesh.listPrimitives().map((pr) => { const a = pr.getAttribute('POSITION'); return [pr, a.getMin([]), a.getMax([])]; });
+    const lo = [0, 1, 2].map((k) => Math.min(...prims.map((q) => q[1][k]))), hi = [0, 1, 2].map((k) => Math.max(...prims.map((q) => q[2][k])));
+    const size = hi.map((v, k) => v - lo[k]), axis = size.indexOf(Math.min(...size)), mid = lo.map((v, k) => (v + hi[k]) / 2);
+    const rim = Math.max(...size) / 2;
+    for (const [pr, a, b] of prims) {
+      const r = Math.hypot(...[0, 1, 2].filter((k) => k !== axis).map((k) => (a[k] + b[k]) / 2 - mid[k]));
+      pr.setMaterial(matFor(r > rim * VEC_SPLIT ? 'vecroller' : 'wheelhub'));
+    }
+  };
   for (const p of info) {
     const [id, cat] = classify(p);
     if (phone && cat === 'fastener') { p.n.setMesh(null); removed++; continue; }
@@ -124,7 +136,8 @@ async function build(out, phone) {
       mesh = copy;
     }
     meshCat.set(mesh, cat);
-    for (const pr of mesh.listPrimitives()) pr.setMaterial(matFor(cat, pr.getMaterial()));
+    if (cat === 'vectorwheel') splitVector(mesh);
+    else for (const pr of mesh.listPrimitives()) pr.setMaterial(matFor(cat, pr.getMaterial()));
     p.n.setMesh(mesh);
     let parent = groups[id];
     if (id === 'drive') {

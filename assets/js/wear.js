@@ -8,7 +8,7 @@ export const WEAR_KIND = {
   darkgrey: "powder", drivebody: "powder", ringgear: "powder", black: "powder",
   gear: "powder", battery: "plastic", hub: "plastic", bearing: "steel",
   gobilda: "paint", numberplate: "paint", greekplate: "paint",
-  intakewheel: "rubber", roller: "plastic", wheelhub: "plastic", digits: "paint", flywheel: "plastic",
+  intakewheel: "rubber", roller: "rubber", wheelhub: "plastic", vecroller: "plastic", digits: "paint", flywheel: "plastic",
 };
 
 // [roughness wobble, bump strength, grain frequency, edge wear, scratches, smudges]

@@ -385,15 +385,7 @@ html.has-cursor, html.has-cursor a, html.has-cursor button, html.has-cursor inpu
   .spec-card.left { right: var(--pad); }
 }
 
-/* Graphics level and the ray tracing indicator */
+/* Graphics level picker */
 .gfx { position: absolute; top: 18px; right: 22px; display: flex; align-items: center; gap: 12px; z-index: 2; }
 .gfx-pick { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
 .gfx-pick select { font: 600 14px var(--sans); border: 2px solid var(--steel); border-radius: 999px; padding: 5px 10px; background: var(--paper); color: var(--steel); }
-.pt-chip { font: 600 13px var(--sans); color: #fff; background: rgba(42, 46, 51, 0.82); padding: 6px 11px; border-radius: 999px; display: inline-flex; gap: 6px; align-items: center; }
-.pt-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tape); animation: pt-pulse 1.2s ease-in-out infinite; }
-.pt-chip b { font-weight: 600; opacity: 0.75; font-variant-numeric: tabular-nums; }
-.pt-chip b::after { content: " samples"; }
-.hero-pt { position: absolute; right: 24px; top: 92px; z-index: 3; }
-@keyframes pt-pulse { 50% { opacity: 0.3; } }
-@media (prefers-reduced-motion: reduce) { .pt-chip::before { animation: none; } }
-.pt-chip[hidden] { display: none; }

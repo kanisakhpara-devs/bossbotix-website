@@ -2,16 +2,15 @@
 //   low     software graphics or a weak phone: light model, no shadows
 //   medium  most phones and laptops with built-in graphics
 //   high    gaming laptops and desktops: real shadows and surface wear
-//   ultra   strong graphics cards: high, plus a path tracer (real ray-traced light)
-//           that takes over whenever the camera holds still
+//   ultra   strong graphics cards: high, with sharper shadows and full resolution
 // Add ?quality=low|medium|high|ultra to the address to force a level (remembered),
 // or ?quality=auto to go back to automatic.
 
 export const TIERS = {
-  low:    { name: "low",    pixelRatio: 1,    shadows: false, shadowSize: 0,    wear: false, pathTrace: false, lightModel: true },
-  medium: { name: "medium", pixelRatio: 1.5,  shadows: false, shadowSize: 0,    wear: false, pathTrace: false, lightModel: false },
-  high:   { name: "high",   pixelRatio: 1.75, shadows: true,  shadowSize: 2048, wear: true,  pathTrace: false, lightModel: false },
-  ultra:  { name: "ultra",  pixelRatio: 2,    shadows: true,  shadowSize: 4096, wear: true,  pathTrace: true,  lightModel: false },
+  low:    { name: "low",    pixelRatio: 1,    shadows: false, shadowSize: 0,    wear: false, lightModel: true },
+  medium: { name: "medium", pixelRatio: 1.5,  shadows: false, shadowSize: 0,    wear: false, lightModel: false },
+  high:   { name: "high",   pixelRatio: 1.75, shadows: true,  shadowSize: 2048, wear: true, lightModel: false },
+  ultra:  { name: "ultra",  pixelRatio: 2,    shadows: true,  shadowSize: 4096, wear: true,  lightModel: false },
 };
 const ORDER = ["low", "medium", "high", "ultra"];
 const KEY = "bbx-quality";
@@ -48,7 +47,7 @@ export function guessTier(gl) {
     return { tier: "medium", gpu, why: "phone" };
   }
   const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
-  // Graphics cards strong enough to path trace a 1.5 million triangle robot
+  // Strong graphics cards
   if (/rtx\s?(20[6-8]0|[3-5]0[5-9]0)|rx\s?(6[6-9]|7[6-9]|9[0-9])\d\d|radeon pro w|apple m\d (pro|max|ultra)|arc a7/.test(gpu) && maxTex >= 16384) return { tier: "ultra", gpu, why: "strong graphics card" };
   if (/rtx|gtx\s?1[06-9]|gtx\s?16|radeon rx|rx\s?\d{3,4}|arc|quadro|apple m\d|radeon 7[6-9]0m|radeon 8[0-9]0m/.test(gpu)) return { tier: "high", gpu, why: "dedicated or fast graphics" };
   if (/intel|uhd|iris|vega|radeon\(tm\) graphics|radeon graphics|adreno|mali/.test(gpu)) return { tier: "medium", gpu, why: "built-in graphics" };

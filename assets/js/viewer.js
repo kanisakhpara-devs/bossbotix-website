@@ -56,9 +56,7 @@ if (canvas) {
     (function spin(now) {
       const dt = Math.min(0.1, ((now || prev) - prev) / 1000); prev = now || prev;
       idle += dt;
-      // on ultra the turntable stops after a while so the path tracer can take over
-      const ultra = robot.quality().name === "ultra";
-      if (!dragging && idle > 2 && (!ultra || idle < 10)) t.rotY += dt * 0.15;
+      if (!dragging && idle > 2) t.rotY += dt * 0.15;
       requestAnimationFrame(spin);
     })();
   }
@@ -91,12 +89,3 @@ if (canvas) {
   });
 }
 
-// "Ray tracing" chip while the path tracer is refining the picture
-{
-  const cv = document.getElementById("viewer-canvas");
-  const chip = cv && cv.parentElement.querySelector("[data-pt]");
-  if (chip) cv.addEventListener("robot-pt", (e) => {
-    chip.hidden = !e.detail.on;
-    if (e.detail.on) chip.querySelector("b").textContent = e.detail.samples;
-  });
-}

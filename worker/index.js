@@ -218,10 +218,13 @@ function safeEqual(a, b) {
   return r === 0;
 }
 async function checkPassword(env, password) {
-  if (!env.ADMIN_USERS || !password) return null;
+  if (!env.ADMIN_USERS) throw httpError(500, "The editor isn't set up yet: the ADMIN_USERS secret is missing in Cloudflare (README, step 7).");
+  if (!password) return null;
   const hash = await sha256hex(password);
   let found = null;
-  for (const entry of env.ADMIN_USERS.split(",")) {
+  // forgiving: entries may be separated by commas, spaces or new lines, and the whole value may be wrapped in quotes
+  const entries = String(env.ADMIN_USERS).replace(/["'`\\]/g, "").split(/[\s,]+/).filter(Boolean);
+  for (const entry of entries) {
     const [name, h, access] = entry.trim().split(":");
     if (name && h && safeEqual(h.toLowerCase(), hash)) found = { name, access: access === "all" ? "all" : "news" };
   }

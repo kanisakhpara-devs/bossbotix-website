@@ -3,6 +3,8 @@
   "name": "bossbotix-website",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
+  // keep variables set in the Cloudflare dashboard when the site redeploys
+  "keep_vars": true,
   "assets": {
     "directory": "./",
     "binding": "ASSETS",

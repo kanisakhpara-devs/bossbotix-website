@@ -1,0 +1,74 @@
+[
+ {
+  "id": "p1",
+  "k": "c",
+  "name": "SMTech 18024",
+  "place": "Pune",
+  "date": "6 Nov 2026",
+  "lat": 18.52,
+  "lon": 73.857
+ },
+ {
+  "id": "p2",
+  "k": "c",
+  "name": "CuriousCity 20872",
+  "place": "Mumbai",
+  "date": "",
+  "lat": 19.076,
+  "lon": 72.878
+ },
+ {
+  "id": "p3",
+  "k": "c",
+  "name": "Ro2D2",
+  "place": "Ploiești, Romania",
+  "date": "",
+  "lat": 44.942,
+  "lon": 26.023
+ },
+ {
+  "id": "p4",
+  "k": "c",
+  "name": "QUANT",
+  "place": "Astana, Kazakhstan",
+  "date": "",
+  "lat": 51.169,
+  "lon": 71.449
+ },
+ {
+  "id": "p5",
+  "k": "c",
+  "name": "Polaris Robotics 18340",
+  "place": "Fremont, California, USA",
+  "date": "",
+  "lat": 37.549,
+  "lon": -121.989
+ },
+ {
+  "id": "p6",
+  "k": "m",
+  "name": "Team Creation 23071",
+  "place": "Ratnagiri",
+  "date": "2025–26 season",
+  "lat": 16.99,
+  "lon": 73.312
+ },
+ {
+  "id": "p7",
+  "k": "w",
+  "name": "Mistletoe Magic",
+  "place": "Matunga, Mumbai",
+  "date": "13 Dec 2026",
+  "lat": 19.027,
+  "lon": 72.855
+ },
+ {
+  "id": "p8",
+  "k": "w",
+  "name": "Industrial visit",
+  "place": "Thane",
+  "date": "",
+  "lat": 19.218,
+  "lon": 72.978
+ }
+]

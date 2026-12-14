@@ -45,6 +45,7 @@
       <button type="button" class="primary huge" id="new-post">
         <span class="plus" aria-hidden="true">+</span> Write a news post
       </button>
+      <button type="button" class="ghost huge" id="edit-map">Edit the outreach map</button>
       <button type="button" class="ghost huge" id="edit-pages" hidden>Edit other website pages</button>
     </div>
 
@@ -168,6 +169,86 @@
     <p class="hint">Click any text to edit it. Click a photo, then Image, to replace it. Ctrl+S saves.</p>
   </div>
   <div class="paper-wrap"><iframe id="doc" title="Page being edited"></iframe></div>
+</section>
+
+<!-- 6. Outreach map pins (everyone) -->
+<section id="pins" class="screen pins" hidden>
+  <div class="pins-layout">
+    <div class="rm-map" id="pin-map" data-land="/assets/data/reach-land.json">
+      <svg tabindex="0" aria-label="Map of our outreach pins. Drag to move, use the buttons to zoom." role="application"><g class="rm-land-g"></g><g class="rm-pins"></g></svg>
+      <div class="rm-controls">
+        <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+        <button type="button" data-zoom="out" aria-label="Zoom out">&minus;</button>
+        <button type="button" data-zoom="india" class="rm-text">India</button>
+        <button type="button" data-zoom="world" class="rm-text">World</button>
+      </div>
+      <p class="rm-hint" hidden>Hold Ctrl and scroll to zoom</p>
+    </div>
+
+    <div class="pins-side">
+      <button type="button" class="link-btn back-link" data-go="home">← Back to posts</button>
+
+      <!-- list of pins -->
+      <div id="pin-list-view">
+        <h1>Outreach map</h1>
+        <p class="muted">Every pin here shows on the Outreach page. Search for a place to add a new one.</p>
+        <div class="search-row">
+          <label class="sr" for="pin-search-new">Search for a place</label>
+          <input id="pin-search-new" class="pin-search" placeholder="Search a city, school or address" autocomplete="off">
+          <button type="button" class="primary" data-search="pin-search-new">Search</button>
+        </div>
+        <ul class="results" id="results-new" hidden></ul>
+        <h2>Pins on the map</h2>
+        <ul class="pin-list" id="pin-list"><li class="muted">Loading pins…</li></ul>
+      </div>
+
+      <!-- add or edit one pin -->
+      <div id="pin-form-view" hidden>
+        <h1 id="pin-form-title">New pin</h1>
+        <ol class="steps tight">
+          <li>
+            <span class="label"><span class="step-n">1</span> Where?</span>
+            <p class="help">Search to move the pin, then drag it on the map to put it exactly in the right spot.</p>
+            <div class="search-row indent">
+              <label class="sr" for="pin-search-move">Search for a place</label>
+              <input id="pin-search-move" class="pin-search" placeholder="Search a city, school or address" autocomplete="off">
+              <button type="button" class="ghost" data-search="pin-search-move">Search</button>
+            </div>
+            <ul class="results indent" id="results-move" hidden></ul>
+          </li>
+          <li>
+            <span class="label"><span class="step-n">2</span> What kind of pin?</span>
+            <div class="kinds indent" role="radiogroup" aria-label="Kind of pin">
+              <label><input type="radio" name="pin-k" value="c"><span class="rm-chip k-c"></span> Team connect</label>
+              <label><input type="radio" name="pin-k" value="m"><span class="rm-chip k-m"></span> Team we mentored</label>
+              <label><input type="radio" name="pin-k" value="w"><span class="rm-chip k-w"></span> Workshop or visit</label>
+            </div>
+          </li>
+          <li>
+            <label for="pin-name"><span class="step-n">3</span> Name</label>
+            <p class="help">The team or the event, like "SMTech 18024" or "Mistletoe Magic".</p>
+            <input id="pin-name" class="indent" maxlength="80">
+          </li>
+          <li>
+            <label for="pin-place"><span class="step-n">4</span> Place name</label>
+            <p class="help">What visitors read, like "Pune" or "Astana, Kazakhstan". Search fills it in.</p>
+            <input id="pin-place" class="indent" maxlength="80">
+          </li>
+          <li>
+            <label for="pin-date"><span class="step-n">5</span> When <em>(optional)</em></label>
+            <p class="help">A date like "6 Nov 2026", or a season like "2025–26 season".</p>
+            <input id="pin-date" class="indent" maxlength="40">
+          </li>
+        </ol>
+        <p class="error" id="pin-error" role="alert"></p>
+        <div class="compose-actions">
+          <button type="button" class="ghost big" id="pin-cancel">Cancel</button>
+          <button type="button" class="primary big" id="pin-save">Save pin</button>
+        </div>
+        <button type="button" class="link-btn danger" id="pin-remove" hidden>Remove this pin</button>
+      </div>
+    </div>
+  </div>
 </section>
 
 <!-- Pop-up used for confirmations, links and the preview -->

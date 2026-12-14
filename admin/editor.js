@@ -31,7 +31,7 @@
   }
 
   /* ---------- screens ---------- */
-  const SCREENS = ["login", "home", "compose", "done", "editor"];
+  const SCREENS = ["login", "home", "compose", "done", "editor", "pins"];
   function show(name) {
     SCREENS.forEach((s) => ($(s).hidden = s !== name));
     $("bar").hidden = name === "login";
@@ -46,6 +46,9 @@
   function leaveTo(fn) {
     if (!$("editor").hidden && pageDirty) {
       return ask("Leave without saving?", "<p>Your changes to this page haven't been saved.</p>", "Leave", "Stay").then((ok) => ok && (pageDirty = false, fn()));
+    }
+    if (!$("pins").hidden && pinDirty()) {
+      return ask("Leave without saving?", "<p>Your pin hasn't been saved.</p>", "Leave", "Stay").then((ok) => ok && (draft = null, fn()));
     }
     fn();
   }
@@ -469,6 +472,172 @@
   }
   document.addEventListener("keydown", keys);
   addEventListener("beforeunload", (e) => { if (pageDirty) { e.preventDefault(); e.returnValue = ""; } });
+
+  /* ---------- outreach map pins (everyone) ---------- */
+  const KIND_NAMES = { c: "Team connect", m: "Team we mentored", w: "Workshop or visit" };
+  let pinMap = null, pinList = [], pinSha = null, draft = null, draftStart = "";
+  const pinJSON = (p) => JSON.stringify(p && { k: p.k, name: p.name, place: p.place, date: p.date, lat: p.lat, lon: p.lon });
+  const pinDirty = () => !!draft && pinJSON(readForm()) !== draftStart;
+
+  $("edit-map").addEventListener("click", openPins);
+  async function openPins() {
+    show("pins");
+    showPinList();
+    if (!pinMap) {
+      const mod = await import("/assets/js/reach.js");
+      pinMap = mod.createMap($("pin-map"), {
+        draggable: (p) => p === draft,
+        onSelect: (p, list) => { if (draft) return; if (p) editPin(pinList.find((x) => x.id === p.id)); else if (list) $("pin-list").querySelector(`[data-id="${list[0].id}"]`)?.scrollIntoView({ block: "center" }); },
+        onDrag: () => {},
+      });
+    }
+    $("pin-list").innerHTML = '<li class="muted">Loading pins…</li>';
+    try {
+      const r = await call("pins");
+      pinList = r.pins; pinSha = r.sha;
+      renderPins();
+    } catch (err) { $("pin-list").innerHTML = ""; const li = document.createElement("li"); li.className = "error"; $("pin-list").append(li); handle(err, li); }
+  }
+  function renderPins() {
+    pinMap.setPins(draft ? [...pinList.filter((p) => p.id !== draft.id), draft] : pinList);
+    if (draft) return;
+    const order = { c: 0, m: 1, w: 2 };
+    const sorted = pinList.slice().sort((a, b) => order[a.k] - order[b.k] || a.name.localeCompare(b.name));
+    $("pin-list").innerHTML = sorted.length ? sorted.map((p) => `
+      <li class="item" data-id="${esc(p.id)}">
+        <span class="rm-chip k-${p.k}" aria-hidden="true"></span>
+        <div><div class="t">${esc(p.name)}</div><div class="d">${esc(KIND_NAMES[p.k])}${p.place ? ", " + esc(p.place) : ""}${p.date ? ", " + esc(p.date) : ""}</div></div>
+        <div class="row-actions">
+          <button type="button" class="ghost" data-pin-edit="${esc(p.id)}">Edit</button>
+          <button type="button" class="ghost" data-pin-del="${esc(p.id)}">Remove</button>
+        </div>
+      </li>`).join("") : '<li class="muted">No pins yet. Search for a place above to add the first one.</li>';
+  }
+  function showPinList() {
+    draft = null;
+    $("pin-list-view").hidden = false; $("pin-form-view").hidden = true;
+    $("results-new").hidden = true; $("pin-search-new").value = "";
+    if (pinMap) renderPins();
+  }
+  $("pin-list").addEventListener("click", async (e) => {
+    const ed = e.target.closest("[data-pin-edit]"), del = e.target.closest("[data-pin-del]");
+    if (ed) editPin(pinList.find((p) => p.id === ed.dataset.pinEdit));
+    if (del) removePin(pinList.find((p) => p.id === del.dataset.pinDel), del);
+  });
+
+  function editPin(p, fresh) {
+    draft = { ...p };
+    $("pin-form-title").textContent = fresh ? "New pin" : "Edit pin";
+    $("pin-save").textContent = fresh ? "Add pin to the map" : "Save changes";
+    $("pin-remove").hidden = !!fresh;
+    $("pin-list-view").hidden = true; $("pin-form-view").hidden = false;
+    $("results-move").hidden = true; $("pin-search-move").value = "";
+    $("pin-error").textContent = "";
+    document.querySelectorAll('input[name="pin-k"]').forEach((r) => (r.checked = r.value === draft.k));
+    $("pin-name").value = draft.name || "";
+    $("pin-place").value = draft.place || "";
+    $("pin-date").value = draft.date || "";
+    draftStart = fresh ? "" : pinJSON(draft);
+    renderPins();
+    pinMap.focus(draft.lat, draft.lon, 60);
+    (fresh ? $("pin-name") : $("pin-name")).focus({ preventScroll: true });
+  }
+  function readForm() {
+    if (!draft) return null;
+    draft.k = document.querySelector('input[name="pin-k"]:checked')?.value || "";
+    draft.name = $("pin-name").value.trim();
+    draft.place = $("pin-place").value.trim();
+    draft.date = $("pin-date").value.trim();
+    return draft;
+  }
+  document.querySelectorAll('input[name="pin-k"]').forEach((r) => r.addEventListener("change", () => { readForm(); renderPins(); }));
+  $("pin-cancel").addEventListener("click", async () => {
+    if (pinDirty() && !(await ask("Throw away this pin?", "<p>Your changes to this pin haven't been saved.</p>", "Throw away", "Keep editing"))) return;
+    showPinList();
+  });
+
+  async function savePins(list, message) {
+    const r = await call("pins", { method: "PUT", body: JSON.stringify({ pins: list, sha: pinSha, message }) });
+    pinList = r.pins; pinSha = r.sha;
+  }
+  $("pin-save").addEventListener("click", async () => {
+    const d = readForm();
+    $("pin-error").textContent = "";
+    if (!d.k) { $("pin-error").textContent = "Pick what kind of pin this is (step 2)."; return; }
+    if (!d.name) { $("pin-error").textContent = "Give the pin a name (step 3)."; $("pin-name").focus(); return; }
+    if (!d.place) { $("pin-error").textContent = "Give the place a name (step 4)."; $("pin-place").focus(); return; }
+    const isNew = !pinList.some((p) => p.id === d.id);
+    const list = isNew ? [...pinList, d] : pinList.map((p) => (p.id === d.id ? d : p));
+    const btn = $("pin-save"), label = btn.textContent;
+    btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      await savePins(list, `${isNew ? "Add" : "Edit"} map pin: ${d.name}`);
+      showPinList();
+      ask("Saved", `<p><b>${esc(d.name)}</b> will show on the Outreach map in about a minute.</p>`, "OK", "");
+    } catch (err) {
+      if (err.status === 409) { $("pin-error").textContent = err.message; }
+      else handle(err, $("pin-error"));
+    } finally { btn.disabled = false; btn.textContent = label; }
+  });
+  $("pin-remove").addEventListener("click", () => { const p = pinList.find((x) => x.id === draft?.id); if (p) removePin(p, $("pin-remove")); });
+  async function removePin(p, btn) {
+    if (!p) return;
+    const ok = await ask("Remove this pin?", `<p><b>${esc(p.name)}</b> will disappear from the Outreach map.</p>`, "Remove pin", "Keep it");
+    if (!ok) return;
+    const label = btn.textContent; btn.disabled = true; btn.textContent = "Removing…";
+    try { await savePins(pinList.filter((x) => x.id !== p.id), `Remove map pin: ${p.name}`); showPinList(); }
+    catch (err) { ask("Couldn't remove it", `<p>${esc(err.message)}</p>`, "OK", ""); }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
+
+  // Place search (OpenStreetMap). Results go in a list; picking one drops or moves the pin there.
+  let lastSearch = 0;
+  async function searchPlaces(inputId) {
+    const input = $(inputId), out = $(inputId === "pin-search-new" ? "results-new" : "results-move");
+    const q = input.value.trim();
+    if (q.length < 2) { input.focus(); return; }
+    const wait = 1100 - (Date.now() - lastSearch); // OpenStreetMap asks for at most one search a second
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastSearch = Date.now();
+    out.hidden = false; out.innerHTML = '<li class="muted">Searching…</li>';
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q, format: "jsonv2", limit: "6", addressdetails: "1", "accept-language": "en" }));
+      if (!r.ok) throw new Error();
+      const found = await r.json();
+      if (!found.length) { out.innerHTML = '<li class="muted">Nothing found. Try a bigger place nearby, like the city, then drag the pin.</li>'; return; }
+      out.innerHTML = found.map((f, i) => `<li><button type="button" data-hit="${i}"><strong>${esc(placeName(f))}</strong><span>${esc(f.display_name)}</span></button></li>`).join("");
+      out.onclick = (e) => {
+        const b = e.target.closest("[data-hit]");
+        if (!b) return;
+        const f = found[+b.dataset.hit], lat = +(+f.lat).toFixed(5), lon = +(+f.lon).toFixed(5);
+        out.hidden = true;
+        if (inputId === "pin-search-new") {
+          editPin({ id: "p" + Date.now().toString(36), k: "", name: "", place: placeName(f), date: "", lat, lon }, true);
+          pinMap.focus(lat, lon, 160);
+        } else {
+          readForm();
+          draft.lat = lat; draft.lon = lon;
+          $("pin-place").value = draft.place = placeName(f);
+          renderPins();
+          pinMap.focus(lat, lon, 160);
+        }
+      };
+    } catch { out.innerHTML = '<li class="error">The place search isn\'t answering. Wait a few seconds and try again.</li>'; }
+  }
+  // A short place name for visitors: "Pune", "Matunga, Mumbai", "Astana, Kazakhstan", "Fremont, California, USA"
+  function placeName(f) {
+    const a = f.address || {};
+    const city = a.city || a.town || a.village || a.municipality || a.city_district || a.county || a.state_district || "";
+    const local = a.suburb || a.neighbourhood || a.quarter || "";
+    const parts = [];
+    if (local && city && local !== city) parts.push(local);
+    parts.push(city || f.name || (f.display_name || "").split(",")[0]);
+    if (a.country_code === "us" && a.state) parts.push(a.state);
+    if (a.country_code && a.country_code !== "in") parts.push(a.country_code === "us" ? "USA" : a.country_code === "gb" ? "UK" : a.country);
+    return parts.filter(Boolean).join(", ");
+  }
+  document.querySelectorAll("[data-search]").forEach((b) => b.addEventListener("click", () => searchPlaces(b.dataset.search)));
+  document.querySelectorAll(".pin-search").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); searchPlaces(i.id); } }));
 
   /* ---------- start ---------- */
   call("me").then(() => enter()).catch((e) => showLogin(e.status === 401 ? "" : e.message));

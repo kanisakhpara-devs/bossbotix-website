@@ -10,6 +10,8 @@
 //   GET  /admin/api/page     read a page's HTML    (full access only)
 //   PUT  /admin/api/page     save a page's <main>  (full access only)
 //   POST /admin/api/upload   add an image to assets/img/uploads/
+//   GET  /admin/api/pins     the outreach map pins
+//   PUT  /admin/api/pins     save all the pins       (everyone)
 //
 // Access: "all" can edit every page. "news" can only add, change and remove news posts;
 // the worker writes the post HTML itself, so a news editor can't change anything else.
@@ -65,6 +67,7 @@ async function api(request, env, url) {
   if (route === "me") return json({ user, access: session.access, pages: full ? PAGES : [] });
 
   if (route === "news") return news(request, env, url, user);
+  if (route === "pins") return pinsRoute(request, env, user);
   if (route === "page" && !full) return json({ error: "Your login can only write news posts. Ask Kanishq, Rishi or Jaden to change other pages." }, 403);
 
   if (route === "page" && method === "GET") {
@@ -98,6 +101,33 @@ async function api(request, env, url) {
   }
 
   return json({ error: "Not found." }, 404);
+}
+
+/* ---------- outreach map pins ---------- */
+const PINS_FILE = "assets/data/reach-pins.json";
+async function pinsRoute(request, env, user) {
+  const file = await ghGet(env, PINS_FILE);
+  if (request.method === "GET") return json({ pins: JSON.parse(file.text || "[]"), sha: file.sha });
+  if (request.method !== "PUT") throw httpError(405, "Not allowed.");
+  const body = await request.json().catch(() => ({}));
+  if (body.sha && body.sha !== file.sha) throw httpError(409, "Someone else changed the map while you were editing. Reload the page and make your change again.");
+  if (!Array.isArray(body.pins) || body.pins.length > 500) throw httpError(400, "Those pins can't be saved.");
+  const text = (v, max) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
+  const seen = new Set();
+  const pins = body.pins.map((p, i) => {
+    const lat = Number(p.lat), lon = Number(p.lon);
+    if (!["c", "m", "w"].includes(p.k)) throw httpError(400, `Pin ${i + 1} needs a type.`);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw httpError(400, `Pin ${i + 1} has no place on the map.`);
+    const name = text(p.name, 80);
+    if (!name) throw httpError(400, `Pin ${i + 1} needs a name.`);
+    let id = text(p.id, 24).replace(/[^a-z0-9-]/gi, "") || "p" + Date.now().toString(36) + i;
+    while (seen.has(id)) id += "x";
+    seen.add(id);
+    return { id, k: p.k, name, place: text(p.place, 80), date: text(p.date, 40), lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
+  });
+  const what = text(body.message, 120) || "Update the outreach map";
+  const saved = await ghPut(env, PINS_FILE, b64encodeText(JSON.stringify(pins, null, 1) + "\n"), `${what} (${user})`, file.sha, user);
+  return json({ ok: true, pins, sha: saved.content.sha });
 }
 
 /* ---------- news posts ---------- */

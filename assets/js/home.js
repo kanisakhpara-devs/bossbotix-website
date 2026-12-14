@@ -42,7 +42,7 @@ function init() {
   const loading = stage.querySelector(".robot-loading");
 
   canvas.addEventListener("robot-progress", (e) => { if (loading) loading.querySelector("b").textContent = `${Math.round(e.detail * 100)}%`; });
-  canvas.addEventListener("robot-ready", () => loading?.classList.add("done"));
+  canvas.addEventListener("robot-ready", () => { loading?.classList.add("done"); window.BBX = Object.assign(window.BBX || {}, { robot }); });
 
   const robot = createRobot(canvas, {
     onFrame({ state, project, w }) {
@@ -92,15 +92,15 @@ function init() {
     { p: 0.42, at: "flywheel", cam: V(1.5, 0.75, -1.0), look: V(-0.25, -0.05, 0), fov: 32, roll: 0.05, mix: 1, card: "shooter", side: "left" },
     { p: 0.48, at: "flywheel", cam: V(0.8, 1.25, -1.35), look: V(-0.2, -0.1, 0), fov: 32, roll: 0, mix: 1, card: "shooter", side: "left" },
     // Turret: look down onto the ring gear and turn with it
-    { p: 0.54, at: "turret", cam: V(-0.9, 1.9, 0.55), look: V(-0.2, 0, 0), fov: 34, roll: 0, mix: 1, card: "turret", side: "right" },
-    { p: 0.58, at: "turret", cam: V(-0.5, 2.0, 0.95), look: V(-0.2, 0, 0), fov: 34, roll: 0, mix: 1, card: "turret", side: "right" },
+    { p: 0.54, at: "turret", cam: V(-0.9, 1.9, 0.55), look: V(-0.2, 0, 0), fov: 34, roll: 0, mix: 1, card: "turret", side: "right", swing: 1 },
+    { p: 0.58, at: "turret", cam: V(-0.5, 2.0, 0.95), look: V(-0.2, 0, 0), fov: 34, roll: 0, mix: 1, card: "turret", side: "right", swing: 1 },
     // Swyft Drive: low tracking shot across the front wheels, like filming a bike
     // the module slides out from under the robot so the camera can see it
     { p: 0.63, at: "drive-fr", cam: V(1.25, -0.08, 1.05), look: V(0.42, -0.2, 0.42), fov: 36, roll: 0.05, mix: 1, card: "drive", side: "left", driveOut: 0.75 },
     { p: 0.70, at: "drive-fr", cam: V(1.45, -0.06, 0.35), look: V(0.42, -0.2, 0.42), fov: 36, roll: 0.02, mix: 1, card: "drive", side: "left", driveOut: 0.75 },
     // Intake: down at floor level, straight at the green wheels
-    { p: 0.75, at: "intake", cam: V(0.45, 0.18, 1.35), look: V(-0.18, 0, 0), fov: 36, roll: 0, mix: 1, card: "intake", side: "right" },
-    { p: 0.78, at: "intake", cam: V(0.1, 0.22, 1.45), look: V(-0.18, 0, 0), fov: 36, roll: 0, mix: 1, card: "intake", side: "right" },
+    { p: 0.75, at: "intake", cam: V(0.45, 0.18, 1.35), look: V(-0.18, 0, 0), fov: 36, roll: 0, mix: 1, card: "intake", side: "right", spin: 1 },
+    { p: 0.78, at: "intake", cam: V(0.1, 0.22, 1.45), look: V(-0.18, 0, 0), fov: 36, roll: 0, mix: 1, card: "intake", side: "right", spin: 1 },
     // Wide: pull out and take it apart
     { p: 0.83, mix: 0, explode: 0 },
     { p: 0.88, mix: 0, explode: 1 },
@@ -118,7 +118,7 @@ function init() {
     return out.copy(a).add(v);
   }
 
-  let shownCard = null;
+  let shownCard = null, apart = false;
   function showCard(id, side) {
     if (id === shownCard) return;
     shownCard = id;
@@ -130,7 +130,7 @@ function init() {
       cardDesc.textContent = part.desc;
       gsap.to(card, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" });
     } });
-    window.BBX?.sound?.tick();
+    if (id === "vision") window.BBX?.sound?.lens(); else window.BBX?.sound?.focus();
   }
 
   const seg = (p, a, b) => Math.max(0, Math.min(1, (p - a) / (b - a)));
@@ -144,7 +144,12 @@ function init() {
     const mixA = A.mix ?? 0, mixB = B.mix ?? 0;
     t.mix = mixA + (mixB - mixA) * f;
     t.explode = (A.explode ?? 0) + ((B.explode ?? 0) - (A.explode ?? 0)) * f;
+    // a heavy clunk when the robot comes apart, a lighter one when it snaps back together
+    if (t.explode > 0.4 && !apart) { apart = true; window.BBX?.sound?.clunk(false); }
+    else if (t.explode < 0.2 && apart) { apart = false; window.BBX?.sound?.clunk(true); }
     t.driveOut = (A.driveOut ?? 0) + ((B.driveOut ?? 0) - (A.driveOut ?? 0)) * f;
+    t.swing = (A.swing ?? 0) + ((B.swing ?? 0) - (A.swing ?? 0)) * f;
+    t.roll2 = (A.spin ?? 0) + ((B.spin ?? 0) - (A.spin ?? 0)) * f;
 
     const camA = resolve(A, tmpA, "cam"), camB = resolve(B, tmpB, "cam");
     if (camA && camB) t.camPos.copy(camA).lerp(camB, f);
@@ -186,3 +191,14 @@ function init() {
   robot.loaded.then(() => update(st.progress));
   update(0);
 }
+
+// "Ray tracing" chip while the path tracer is refining the picture
+{
+  const cv = document.getElementById("robot-canvas");
+  const chip = cv && cv.parentElement.querySelector("[data-pt]");
+  if (chip) cv.addEventListener("robot-pt", (e) => {
+    chip.hidden = !e.detail.on;
+    if (e.detail.on) chip.querySelector("b").textContent = e.detail.samples;
+  });
+}
+

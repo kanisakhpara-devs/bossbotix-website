@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Apotheosis in your room, BossBotix feature test</title>
+<link rel="icon" href="../../assets/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ft.css">
+<script>
+  // tell model-viewer to use our own copy of the Draco decoder (no outside CDN)
+  self.ModelViewerElement = self.ModelViewerElement || {};
+  self.ModelViewerElement.dracoDecoderLocation = new URL("draco/", location.href).href;
+</script>
+<script type="module" src="model-viewer.min.js"></script>
+<style>
+  .ar { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+  model-viewer { width: 100%; height: min(72vh, 680px); background: radial-gradient(120% 90% at 50% 30%, #ffffff, #e3e5e8); border-radius: 6px; --poster-color: transparent; }
+  .ar-btn { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); }
+  .steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+  .size { font: 800 40px/1 var(--cond); }
+  .loadbar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; }
+  .loadbar i { display: block; height: 100%; width: 0; background: var(--plate); }
+  @media (max-width: 900px) { .ar { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="ft">
+<header class="ft-bar"><a href="../"><img src="../../assets/img/mark.svg" alt="" width="22" height="26"> BossBotix feature tests</a><span class="tag">Not on the live site</span></header>
+<main class="ft-wrap">
+  <h1>Apotheosis in your room</h1>
+  <p class="lede">See our robot at its real size on your floor or table, using your phone's camera.</p>
+  <div class="ar">
+    <model-viewer id="mv" src="apotheosis-ar.glb" alt="3D model of Apotheosis, BossBotix's 2025–26 robot"
+      ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed" ar-placement="floor"
+      camera-controls auto-rotate shadow-intensity="1" shadow-softness="0.8" environment-image="neutral" exposure="1.05"
+      camera-orbit="-35deg 70deg 1.1m" min-camera-orbit="auto auto 0.5m" max-camera-orbit="auto auto 2m" interaction-prompt="none">
+      <button slot="ar-button" class="btn yellow ar-btn">View in your room</button>
+      <div class="loadbar" slot="progress-bar"><i id="bar"></i></div>
+    </model-viewer>
+    <aside class="panel">
+      <div><div class="size">15 × 12 in</div><p class="muted small">38 × 30 cm, 36 cm tall with the turret. It appears at exactly that size.</p></div>
+      <div class="field"><span>On a phone</span>
+        <ol class="steps">
+          <li>Tap <b>View in your room</b>.</li>
+          <li>Point the camera at the floor and move the phone slowly until it finds the surface.</li>
+          <li>The robot appears. Drag it to move it, twist with two fingers to turn it.</li>
+        </ol>
+      </div>
+      <p class="small muted" id="support">Works on most Android phones (ARCore) and iPhones (iOS 12 or newer). On a computer you can still turn the robot with your mouse.</p>
+    </aside>
+  </div>
+</main>
+<script type="module">
+const mv = document.getElementById("mv");
+mv.addEventListener("progress", (e) => (document.getElementById("bar").style.width = `${Math.round(e.detail.totalProgress * 100)}%`));
+mv.addEventListener("load", () => { document.getElementById("bar").parentElement.style.opacity = 0; });
+mv.addEventListener("ar-status", (e) => { if (e.detail.status === "failed") document.getElementById("support").textContent = "AR couldn't start on this phone. It needs ARCore on Android, or Safari on an iPhone."; });
+customElements.whenDefined("model-viewer").then(() => {
+  if (!mv.canActivateAR) document.getElementById("support").textContent = "Your device doesn't support AR here (a computer, or a phone without AR). Open this page on a phone to place the robot in your room. You can still turn it with the mouse.";
+});
+</script>
+</body>
+</html>

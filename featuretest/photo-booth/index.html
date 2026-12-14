@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Photo booth, BossBotix feature test</title>
+<link rel="icon" href="../../assets/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ft.css">
+<script>window.BBX_MODELS = window.BBX_MODELS || { full: "../../assets/models/apotheosis.glb?v=7", light: "../../assets/models/apotheosis-phone.glb?v=7" };</script>
+<style>
+  .booth { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+  .stage-wrap { background: var(--paper); border-radius: 6px; padding: 14px; display: grid; place-items: center; }
+  .stage { position: relative; width: 100%; max-height: 72vh; aspect-ratio: 16 / 9; border-radius: 3px; overflow: hidden; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  .stage canvas:active { cursor: grabbing; }
+  .stage .bg { position: absolute; inset: 0; }
+  .stage .mark { position: absolute; right: 3%; bottom: 4%; font: 800 clamp(12px, 2vw, 22px) var(--cond); letter-spacing: 0.02em; opacity: 0.85; pointer-events: none; }
+  .stage .hint { position: absolute; left: 12px; top: 12px; }
+  .result { display: grid; gap: 12px; }
+  .result img { width: 100%; border-radius: 4px; background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+  @media (max-width: 900px) { .booth { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="ft">
+<header class="ft-bar"><a href="../"><img src="../../assets/img/mark.svg" alt="" width="22" height="26"> BossBotix feature tests</a><span class="tag">Not on the live site</span></header>
+<main class="ft-wrap">
+  <h1>Photo booth</h1>
+  <p class="lede">Pose Apotheosis and take a high-resolution photo. On a strong graphics card the photo is path traced, so the light and shadows are real.</p>
+
+  <div class="booth">
+    <div class="stage-wrap">
+      <div class="stage" id="stage">
+        <div class="bg" id="bg"></div>
+        <canvas id="cv" aria-label="Apotheosis. Drag to turn it."></canvas>
+        <div class="mark" id="mark">BOSSBOTIX #33829</div>
+        <span class="tape hint">Drag to turn</span>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <div class="field"><span>Angle</span>
+        <div class="chips" id="angles"></div>
+      </div>
+      <div class="field"><span>Zoom</span><input type="range" id="zoom" min="60" max="140" value="100"></div>
+      <div class="field"><span>Take it apart</span><input type="range" id="explode" min="0" max="100" value="0"></div>
+      <div class="field"><span>Number plates</span>
+        <div class="chips" id="alliance">
+          <button class="chip" data-v="blue" aria-pressed="true">Blue alliance</button>
+          <button class="chip" data-v="red" aria-pressed="false">Red alliance</button>
+        </div>
+      </div>
+      <div class="field"><span>Background</span><div class="chips" id="bgs"></div></div>
+      <div class="field"><span>Size</span><div class="chips" id="sizes"></div></div>
+      <div class="field"><span>Team mark in the corner</span>
+        <div class="chips" id="marks">
+          <button class="chip" data-v="on" aria-pressed="true">Show</button>
+          <button class="chip" data-v="off" aria-pressed="false">Hide</button>
+        </div>
+      </div>
+      <button class="btn yellow" id="shoot">Take photo</button>
+      <div class="progress" id="prog" hidden><i></i></div>
+      <p class="small muted" id="status"></p>
+      <div class="result" id="result" hidden>
+        <img id="photo" alt="Your photo of Apotheosis">
+        <a class="btn" id="download" download="apotheosis.png" href="#">Download PNG</a>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script type="module">
+import { createRobot, setAlliance } from "../../assets/js/robot3d.js";
+const $ = (id) => document.getElementById(id);
+const cv = $("cv");
+const robot = createRobot(cv);
+const t = robot.target;
+Object.assign(t, { dist: 5.3, tilt: 0.36, shift: 0, shiftY: 0, rotY: -0.65 });
+Object.assign(robot.state, { dist: 5.3, shift: 0, shiftY: 0 });
+
+const ANGLES = [
+  { name: "Three quarter", rotY: -0.65, tilt: 0.36, dist: 5.3 },
+  { name: "Front", rotY: 0, tilt: 0.18, dist: 5.0 },
+  { name: "Side", rotY: -Math.PI / 2, tilt: 0.14, dist: 5.2 },
+  { name: "Top down", rotY: -0.4, tilt: 1.15, dist: 5.4 },
+  { name: "Low hero", rotY: -0.9, tilt: 0.02, dist: 4.6 },
+  { name: "Back", rotY: Math.PI - 0.5, tilt: 0.32, dist: 5.3 },
+];
+const BGS = [
+  { name: "Studio", css: "radial-gradient(120% 90% at 50% 35%, #3a3f46, #15171a)", ink: "#fff", draw: (g, w, h) => { const r = g.createRadialGradient(w / 2, h * 0.35, 0, w / 2, h * 0.35, Math.max(w, h) * 0.9); r.addColorStop(0, "#3a3f46"); r.addColorStop(1, "#15171a"); return r; } },
+  { name: "Pit table", css: "linear-gradient(#c7cace 2px, transparent 2px) 0 0 / 25% 25%, linear-gradient(90deg, #c7cace 2px, transparent 2px) 0 0 / 25% 25%, #d6d8db", ink: "#2a2e33", draw: null },
+  { name: "Team blue", css: "linear-gradient(160deg, #2a66e0, #173f96)", ink: "#fff", draw: (g, w, h) => { const l = g.createLinearGradient(0, 0, w * 0.4, h); l.addColorStop(0, "#2a66e0"); l.addColorStop(1, "#173f96"); return l; } },
+  { name: "White", css: "#ffffff", ink: "#2a2e33", draw: () => "#ffffff" },
+  { name: "See-through", css: "repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 16px 16px", ink: "#2a2e33", draw: null, clear: true },
+];
+const SIZES = [
+  { name: "Square 1080", w: 1080, h: 1080 },
+  { name: "Wide 1920 × 1080", w: 1920, h: 1080 },
+  { name: "4K wallpaper", w: 3840, h: 2160 },
+  { name: "Phone wallpaper", w: 1080, h: 1920 },
+];
+let bg = BGS[0], size = SIZES[1], mark = true, baseDist = 5.3, zoom = 1;
+const setDist = () => (t.dist = baseDist * (1 + t.explode * 0.35) / zoom);
+
+function chips(el, list, onPick, current) {
+  el.innerHTML = list.map((x, i) => `<button class="chip" data-i="${i}" aria-pressed="${x === current}">${x.name}</button>`).join("");
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    el.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    onPick(list[+b.dataset.i]);
+  });
+}
+chips($("angles"), ANGLES, (a) => { Object.assign(t, { rotY: a.rotY, tilt: a.tilt }); baseDist = a.dist; setDist(); }, ANGLES[0]);
+chips($("bgs"), BGS, (b) => { bg = b; paintBg(); }, bg);
+chips($("sizes"), SIZES, (s) => { size = s; $("stage").style.aspectRatio = `${s.w} / ${s.h}`; }, size);
+$("alliance").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("alliance").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  setAlliance(b.dataset.v);
+});
+$("marks").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("marks").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  mark = b.dataset.v === "on"; $("mark").hidden = !mark;
+});
+$("explode").addEventListener("input", (e) => { t.explode = e.target.value / 100; setDist(); });
+$("zoom").addEventListener("input", (e) => { zoom = e.target.value / 100; setDist(); });
+function paintBg() { $("bg").style.background = bg.css; $("mark").style.color = bg.ink; }
+paintBg();
+
+// drag to turn
+let drag = null;
+cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  t.rotY += (e.clientX - drag.x) * 0.008;
+  t.tilt = Math.max(0, Math.min(1.25, t.tilt + (e.clientY - drag.y) * 0.004));
+  drag = { x: e.clientX, y: e.clientY };
+});
+addEventListener("pointerup", () => (drag = null));
+
+const q = robot.quality();
+$("status").textContent = q.name === "ultra"
+  ? "Your graphics card can path trace, so photos use real ray-traced light. A 4K photo takes about a minute."
+  : `Graphics level: ${q.name}. Photos use the normal renderer${q.name === "high" ? " with real shadows" : ""}. On a stronger graphics card they would be path traced.`;
+
+$("shoot").addEventListener("click", async () => {
+  const btn = $("shoot"), bar = $("prog");
+  btn.disabled = true; bar.hidden = false; $("result").hidden = true;
+  $("status").textContent = q.name === "ultra" ? "Ray tracing… keep this tab open and in front." : "Rendering…";
+  await robot.loaded;
+  robot.setRenderSize(size.w, size.h);
+  const samples = size.w * size.h > 4e6 ? 300 : 500;
+  const blob = await robot.takePhoto({ samples, onProgress: (f) => (bar.firstElementChild.style.width = `${Math.round(f * 100)}%`) });
+  robot.setRenderSize(null);
+  // put the background and team mark behind and over the robot
+  const img = await createImageBitmap(blob);
+  const c = document.createElement("canvas"); c.width = size.w; c.height = size.h;
+  const g = c.getContext("2d");
+  if (bg.draw) { g.fillStyle = bg.draw(g, size.w, size.h); g.fillRect(0, 0, size.w, size.h); }
+  else if (!bg.clear) { // pit table: grey with seams
+    g.fillStyle = "#d6d8db"; g.fillRect(0, 0, size.w, size.h);
+    g.strokeStyle = "#c7cace"; g.lineWidth = Math.max(2, size.w / 600);
+    const step = Math.max(size.w, size.h) / 4;
+    for (let x = 0; x <= size.w; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, size.h); g.stroke(); }
+    for (let y = 0; y <= size.h; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(size.w, y); g.stroke(); }
+  }
+  g.drawImage(img, 0, 0, size.w, size.h);
+  if (mark) {
+    const fs = Math.round(Math.min(size.w, size.h) * 0.035);
+    await document.fonts.load(`800 ${fs}px "Barlow Condensed"`);
+    g.font = `800 ${fs}px "Barlow Condensed", sans-serif`; g.textAlign = "right"; g.textBaseline = "bottom";
+    g.fillStyle = bg.ink; g.globalAlpha = 0.85;
+    g.fillText("BOSSBOTIX #33829", size.w * 0.97, size.h * 0.96);
+    g.globalAlpha = 1;
+  }
+  c.toBlob((out) => {
+    const url = URL.createObjectURL(out);
+    $("photo").src = url; $("download").href = url;
+    $("download").download = `apotheosis-${size.w}x${size.h}.png`;
+    $("result").hidden = false; bar.hidden = true; btn.disabled = false;
+    $("status").textContent = `Done: ${size.w} × ${size.h}${q.name === "ultra" ? `, ${samples} ray traced samples` : ""}.`;
+  }, "image/png");
+});
+</script>
+</body>
+</html>

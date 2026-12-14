@@ -4,6 +4,10 @@
 // Groups parts for the explode, tags each part with a colour category
 // (materials named cat:silver, cat:roller ...), removes fasteners and
 // simplifies for phones, and keeps the desktop copy under Cloudflare's 25 MiB limit.
+// Then raise MODEL_VERSION in assets/js/robot3d.js.
+
+// Turn the Onshape export into web models with named, explodable part groups.
+// usage: node process.mjs in.gltf out-desktop.glb out-phone.glb
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { dedup, prune, weld, join, quantize, simplify, instance } from '@gltf-transform/functions';
@@ -19,6 +23,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 });
 
 const IN_ = 0.0254;
+const DEBUG = process.env.DEBUG;
 const FASTENER = /screw|nut|washer|bearing|socket|set screw|spacer|standoff|rivet|M[23]x|ZZ/i;
 
 function mat4mul(a, b) {
@@ -73,6 +78,12 @@ async function build(out, phone) {
     else if (y >= 8.9 && y <= 9.8 && p.s[0] < 10) group = 'turret';
     else if (z < -4.3 && y > 3 && y < 9.6 && maxs < 13) group = 'intake';
     let cat = { chassis: 'silver', shooter: 'darkgrey', turret: 'darkgrey', intake: 'silver' }[group];
+    // parts Kanishq named by sight: the sloped guards next to the front wheels,
+    // the intake motor holder, and the plate with the Greek lettering above it
+    if (/^part \d+$/i.test(nm) && y < 3.5 && z < -4 && Math.abs(x) > 4 && p.s[1] > 3.5 && maxs < 5) { if (DEBUG) console.log('guard', nm, p.c.map(v=>v.toFixed(1))); return [group, 'black']; }
+    if (z < -6.5 && y > 8.8 && y < 9.8 && p.s[0] > 5 && p.s[1] < 0.4) { if (DEBUG) console.log('greek', nm, p.c.map(v=>v.toFixed(1))); return ['intake', 'greekplate']; }
+    if (/^part \d+$/i.test(nm) && z < -6.5 && y > 7.5 && y < 8.8 && p.s[0] > 5) { if (DEBUG) console.log('holder', nm, p.c.map(v=>v.toFixed(1)), group); return ['intake', 'black']; }
+    if (/^plate 2mm/i.test(nm)) return [group, 'polycarb'];
     if (/compliant/i.test(nm)) cat = 'intakewheel';
     else if (/gearbox/i.test(nm) && /5203|gearbox/i.test(nm)) cat = 'gobilda';
     else if (/motor|5203|ultraplanetary|case top|^case$|servo case/i.test(nm)) cat = 'black';
@@ -96,7 +107,7 @@ async function build(out, phone) {
     if (!catMats.has(key)) {
       // a unique placeholder colour per category stops dedup() from merging
       // categories that share a CAD colour; the site repaints by name anyway
-      const CATS = ['silver','darkgrey','roller','drivebody','ringgear','bearing','gear','shaft','fastener','black','gobilda','hub','intakewheel','flywheel','battery','numberplate'];
+      const CATS = ['silver','darkgrey','roller','drivebody','ringgear','bearing','gear','shaft','fastener','black','gobilda','hub','intakewheel','flywheel','battery','numberplate','greekplate','polycarb'];
       const base = cat === 'vision' && orig ? orig.getBaseColorFactor() : [(CATS.indexOf(cat) + 1) / 40, 0.123, 0.456, 1];
       const m = doc.createMaterial(`cat:${cat}`).setBaseColorFactor(base);
       catMats.set(key, m);

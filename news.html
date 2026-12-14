@@ -30,6 +30,7 @@
 <script defer src="assets/vendor/gsap.min.js"></script>
 <script defer src="assets/vendor/ScrollTrigger.min.js"></script>
 <script defer src="assets/vendor/lenis.min.js"></script>
+<script defer src="assets/js/sound.js"></script>
 <script defer src="assets/js/site.js"></script>
 </head>
 <body>
@@ -58,15 +59,17 @@
     </div>
   </section>
   <section class="section section-tight">
-    <div class="wrap">
-      <!-- To add a post, copy this <article> block, paste it above, and edit it. -->
-      <article class="post">
+    <div class="wrap posts">
+      <!-- News posts are added from bossbotix.org/admin. Newest first. Keep the two POSTS markers. -->
+      <!-- POSTS:START -->
+      <article class="post" id="post-website-live">
         <time datetime="2026-10-28">28 Oct 2026</time>
         <div>
           <h2>Our website is live</h2>
-          <p class="lede">Follow our 2026–27 season here, see how Apotheosis was built, and find ways to support the team. Companies interested in sponsoring can write to <a href="mailto:bossbotix@dbis.in">bossbotix@dbis.in</a>.</p>
+          <div class="post-body"><p>Follow our 2026–27 season here, see how Apotheosis was built, and find ways to support the team. Companies interested in sponsoring can write to <a href="mailto:bossbotix@dbis.in">bossbotix@dbis.in</a>.</p></div>
         </div>
       </article>
+      <!-- POSTS:END -->
     </div>
   </section>
   <section class="on-steel cta">

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>X-ray and blueprint, BossBotix feature test</title>
+<link rel="icon" href="../../assets/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ft.css">
+<script>window.BBX_MODELS = window.BBX_MODELS || { full: "../../assets/models/apotheosis.glb?v=7", light: "../../assets/models/apotheosis-phone.glb?v=7" };</script>
+<style>
+  .view { position: relative; height: min(74vh, 760px); border-radius: 6px; overflow: hidden; transition: background 0.5s; }
+  .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+  .view .grid { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s;
+    background: linear-gradient(rgba(255,255,255,0.09) 1px, transparent 1px) 0 0 / 40px 40px, linear-gradient(90deg, rgba(255,255,255,0.09) 1px, transparent 1px) 0 0 / 40px 40px; }
+  .view.blueprint .grid { opacity: 1; }
+  .view .modes { position: absolute; left: 18px; top: 18px; z-index: 2; }
+  .view .caption { position: absolute; left: 18px; bottom: 18px; right: 18px; z-index: 2; color: inherit; font-size: 16px; max-width: 56ch; }
+  .view .stamp { position: absolute; right: 18px; bottom: 18px; z-index: 2; font: 800 15px var(--cond); letter-spacing: 0.06em; border: 2px solid currentColor; padding: 8px 12px; opacity: 0; transition: opacity 0.4s; }
+  .view.blueprint .stamp { opacity: 0.8; }
+  .view .busy { position: absolute; right: 18px; top: 18px; z-index: 2; }
+  @media (prefers-reduced-motion: reduce) { .view, .view .grid, .view .stamp { transition: none; } }
+</style>
+</head>
+<body class="ft">
+<header class="ft-bar"><a href="../"><img src="../../assets/img/mark.svg" alt="" width="22" height="26"> BossBotix feature tests</a><span class="tag">Not on the live site</span></header>
+<main class="ft-wrap">
+  <h1>See inside Apotheosis</h1>
+  <p class="lede">Switch between the normal look, a technical blueprint, an X-ray that lets you see through the plates to the drivetrain and wiring, and a plain clay model that shows the shapes. Drag to turn.</p>
+  <div class="view" id="view">
+    <div class="grid"></div>
+    <canvas id="cv" aria-label="Apotheosis. Drag to turn it."></canvas>
+    <div class="chips modes" id="modes">
+      <button class="chip" data-m="normal" aria-pressed="true">Normal</button>
+      <button class="chip" data-m="blueprint" aria-pressed="false">Blueprint</button>
+      <button class="chip" data-m="xray" aria-pressed="false">X-ray</button>
+      <button class="chip" data-m="clay" aria-pressed="false">Clay</button>
+    </div>
+    <span class="tape busy" id="busy" hidden>Drawing the edges…</span>
+    <p class="caption" id="caption"></p>
+    <div class="stamp">APOTHEOSIS · FTC 33829 · SCALE 1:4</div>
+  </div>
+</main>
+<script type="module">
+import { createRobot } from "../../assets/js/robot3d.js";
+import { MeshStandardMaterial, ShaderMaterial, LineSegments, EdgesGeometry, LineBasicMaterial, AdditiveBlending, DoubleSide, Color } from "../../assets/vendor/three.min.js";
+
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), view = $("view");
+const robot = createRobot(cv, { pathTrace: false });
+const t = robot.target;
+Object.assign(t, { dist: 6.0, tilt: 0.42, shift: 0, shiftY: 0 });
+Object.assign(robot.state, { dist: 6.0, shift: 0, shiftY: 0 });
+
+const MODES = {
+  normal: { bg: "#ffffff", ink: "#2a2e33", text: "The robot as it looks on the field, with the team's real part colours." },
+  blueprint: { bg: "#173f96", ink: "#ffffff", text: "Every sharp edge of the CAD, drawn as lines. This is how the plates were designed: pockets cut out of 2D sketches, then folded into a 3D frame." },
+  xray: { bg: "#06090f", ink: "#cfe3ff", text: "Thin parts glow where you look at them edge-on, so you can see through the side plates to the four Swyft modules, the motors and the hubs inside." },
+  clay: { bg: "#e9e5df", ink: "#2a2e33", text: "No colours, just shape. Useful for seeing how the parts fit together." },
+};
+
+const clay = new MeshStandardMaterial({ color: 0xa9a29a, roughness: 0.9, metalness: 0 });
+const ghostFill = new MeshStandardMaterial({ color: 0x2a66e0, transparent: true, opacity: 0.08, depthWrite: false, side: DoubleSide });
+const xray = new ShaderMaterial({
+  uniforms: { tint: { value: new Color(0x7fb2ff) } },
+  vertexShader: `varying vec3 vN; varying vec3 vV;
+    void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform vec3 tint; varying vec3 vN; varying vec3 vV;
+    void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(tint * (0.12 + f * 1.4), 0.06 + f * 0.7); }`,
+  transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+});
+
+xray.userData.noFade = ghostFill.userData.noFade = true;
+let originals = null, edges = null, mode = "normal";
+const meshes = () => { const list = []; robot.root().traverse((o) => o.isMesh && list.push(o)); return list; };
+
+async function buildEdges() {
+  if (edges) return edges;
+  $("busy").hidden = false;
+  await new Promise((r) => setTimeout(r, 30));
+  edges = [];
+  const mat = new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+  for (const m of meshes()) {
+    const line = new LineSegments(new EdgesGeometry(m.geometry, 28), mat);
+    line.visible = false;
+    m.add(line); edges.push(line);
+    await new Promise((r) => setTimeout(r, 0)); // keep the page responsive while it works
+  }
+  $("busy").hidden = true;
+  return edges;
+}
+
+async function setMode(m) {
+  mode = m;
+  await robot.loaded;
+  const list = meshes();
+  if (!originals) originals = new Map(list.map((o) => [o, o.material]));
+  if (m === "blueprint") await buildEdges();
+  if (mode !== m) return; // clicked something else while waiting
+  for (const o of list) {
+    o.material = m === "normal" ? originals.get(o) : m === "clay" ? clay : m === "xray" ? xray : ghostFill;
+    o.castShadow = m !== "xray" && m !== "blueprint";
+  }
+  edges?.forEach((e) => (e.visible = m === "blueprint"));
+  const M = MODES[m];
+  view.style.background = M.bg; view.style.color = M.ink;
+  view.className = "view " + m;
+  $("caption").textContent = M.text;
+}
+$("modes").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("modes").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  setMode(b.dataset.m);
+});
+setMode("normal");
+
+let drag = null, idle = 0;
+cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  t.rotY += (e.clientX - drag.x) * 0.008;
+  t.tilt = Math.max(0.05, Math.min(1.2, t.tilt + (e.clientY - drag.y) * 0.004));
+  drag = { x: e.clientX, y: e.clientY }; idle = 0;
+});
+addEventListener("pointerup", () => (drag = null));
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  let prev = performance.now();
+  (function spin(now) { const dt = Math.min(0.1, ((now || prev) - prev) / 1000); prev = now || prev; idle += dt; if (!drag && idle > 2) t.rotY += dt * 0.18; requestAnimationFrame(spin); })();
+}
+window.__views = { setMode };
+</script>
+</body>
+</html>

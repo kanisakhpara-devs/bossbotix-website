@@ -16,61 +16,18 @@
 
   gsap.registerPlugin(ScrollTrigger);
 
-  /* ---------- Sound (off by default) ---------- */
-  const sound = (BBX.sound = (function () {
-    let ctx = null;
-    let on = store.get("bbx-sound") === "on";
-    const btn = document.querySelector("[data-sound-toggle]");
-    const ensure = () => {
-      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-      if (ctx.state === "suspended") ctx.resume();
-      return ctx;
-    };
-    function blip(freq, dur, type, vol) {
-      if (!on) return;
-      const c = ensure(), o = c.createOscillator(), g = c.createGain();
-      o.type = type; o.frequency.setValueAtTime(freq, c.currentTime);
-      o.frequency.exponentialRampToValueAtTime(freq * 0.6, c.currentTime + dur);
-      g.gain.setValueAtTime(vol, c.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur);
-      o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + dur);
-    }
-    function whoosh() {
-      if (!on) return;
-      const c = ensure(), len = c.sampleRate * 0.5;
-      const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-      const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-      f.type = "bandpass"; f.Q.value = 1.2;
-      f.frequency.setValueAtTime(300, c.currentTime);
-      f.frequency.exponentialRampToValueAtTime(2600, c.currentTime + 0.4);
-      g.gain.value = 0.12;
-      src.buffer = buf; src.connect(f).connect(g).connect(c.destination); src.start();
-    }
-    function sync() {
-      if (!btn) return;
-      btn.setAttribute("aria-pressed", String(on));
-      btn.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on");
-      btn.querySelector(".label").textContent = on ? "Sound on" : "Sound off";
-    }
-    btn?.addEventListener("click", () => {
-      on = !on; store.set("bbx-sound", on ? "on" : "off"); sync();
-      if (on) { ensure(); blip(880, 0.12, "sine", 0.05); }
-    });
-    sync();
-    return {
-      tick: () => blip(1400, 0.05, "square", 0.015),
-      hover: () => blip(2200, 0.03, "sine", 0.012),
-      whoosh,
-      boot: () => blip(420, 0.25, "triangle", 0.04),
-    };
-  })());
+  /* ---------- Sound (off by default; see sound.js) ---------- */
+  const noop = () => {};
+  const sound = (BBX.sound = window.createBBXSound
+    ? window.createBBXSound({ store, button: document.querySelector("[data-sound-toggle]") })
+    : { hover: noop, click: noop, tick: noop, notch: noop, focus: noop, lens: noop, clunk: noop, boot: noop, whoosh: noop, scroll: noop });
 
   /* ---------- Smooth scroll ---------- */
   let lenis = null;
   if (!reduced) {
     lenis = BBX.lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9, smoothWheel: true });
     lenis.on("scroll", ScrollTrigger.update);
+    lenis.on("scroll", (e) => sound.scroll(e.progress || 0, e.velocity || 0));
     gsap.ticker.add((t) => lenis.raf(t * 1000));
     gsap.ticker.lagSmoothing(0);
   }

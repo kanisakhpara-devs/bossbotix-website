@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>Drive Apotheosis, BossBotix feature test</title>
+<link rel="icon" href="../../assets/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ft.css">
+<style>
+  body.ft { overflow: hidden; height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+  .game { position: relative; overflow: hidden; background: #15171a; }
+  .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hud { position: absolute; top: 14px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+  .hud .box { background: rgba(21, 23, 26, 0.82); color: #fff; border-radius: 6px; padding: 8px 16px; text-align: center; min-width: 110px; }
+  .hud b { display: block; font: 800 34px/1 var(--cond); font-variant-numeric: tabular-nums; }
+  .hud span { font-size: 13px; color: #c9ced4; }
+  .hud .load b { color: var(--tape); }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(21, 23, 26, 0.6); padding: 20px; }
+  .card { background: var(--paper); border-radius: 8px; padding: 28px; max-width: 480px; display: grid; gap: 14px; }
+  .card h1 { font: 800 52px/0.95 var(--cond); margin: 0; }
+  .card p { margin: 0; color: var(--steel-soft); }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15px; }
+  kbd { font: 600 13px var(--sans); border: 2px solid var(--steel); border-bottom-width: 3px; border-radius: 5px; padding: 1px 7px; background: #fff; white-space: nowrap; }
+  .touch { position: absolute; bottom: 18px; left: 18px; right: 18px; display: none; justify-content: space-between; align-items: end; pointer-events: none; }
+  .stick { width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35); position: relative; pointer-events: auto; touch-action: none; }
+  .stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(255,255,255,0.75); }
+  .tbtns { display: grid; gap: 10px; pointer-events: auto; }
+  .tbtn { width: 84px; height: 84px; border-radius: 50%; border: 0; font: 800 18px var(--cond); background: var(--tape); color: var(--steel); }
+  .tbtn.turn { background: rgba(255,255,255,0.8); width: 64px; height: 64px; }
+  @media (pointer: coarse) { .touch { display: flex; } .desk { display: none; } }
+  .flash { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); font: 800 64px var(--cond); color: var(--tape); text-shadow: 0 4px 20px rgba(0,0,0,0.5); pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+</style>
+</head>
+<body class="ft">
+<header class="ft-bar"><a href="../"><img src="../../assets/img/mark.svg" alt="" width="22" height="26"> BossBotix feature tests</a><span class="tag">Not on the live site</span></header>
+<div class="game" id="game">
+  <canvas id="cv" aria-label="Driving game field"></canvas>
+  <div class="hud" aria-live="polite">
+    <div class="box"><b id="time">2:30</b><span>time left</span></div>
+    <div class="box"><b id="score">0</b><span>points</span></div>
+    <div class="box load"><b id="load">0/3</b><span>artifacts held</span></div>
+  </div>
+  <div class="flash" id="flash">+3</div>
+  <div class="touch" id="touch">
+    <div class="stick" id="stick"><i></i></div>
+    <div class="tbtns"><button class="tbtn turn" id="tl" aria-label="Turn left">⟲</button><button class="tbtn" id="tshoot">SHOOT</button><button class="tbtn turn" id="tr" aria-label="Turn right">⟳</button></div>
+  </div>
+  <div class="overlay" id="menu">
+    <div class="card">
+      <h1>Drive Apotheosis</h1>
+      <p>Drive over purple and green artifacts to pick them up (three at a time), then shoot them into the blue goal. The turret aims by itself, just like on the real robot. You have two and a half minutes, like a real FTC match.</p>
+      <div class="keys desk">
+        <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span><span>drive in any direction (mecanum, so it strafes)</span>
+        <span><kbd>←</kbd> <kbd>→</kbd> or <kbd>Q</kbd> <kbd>E</kbd></span><span>turn</span>
+        <span><kbd>Space</kbd></span><span>shoot</span>
+      </div>
+      <p class="small" id="hiscore"></p>
+      <button class="btn yellow" id="start">Start match</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

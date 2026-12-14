@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Competition banner, BossBotix feature test</title>
+<link rel="icon" href="../../assets/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ft.css">
+<style>
+  .frame { width: 100%; height: 70vh; border: 0; border-radius: 6px; background: #fff; box-shadow: 0 10px 30px -20px rgba(0,0,0,.5); }
+  .bar-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+</style>
+</head>
+<body class="ft">
+<header class="ft-bar"><a href="../"><img src="../../assets/img/mark.svg" alt="" width="22" height="26"> BossBotix feature tests</a><span class="tag">Not on the live site</span></header>
+<main class="ft-wrap">
+  <h1>Competition banner</h1>
+  <p class="lede">A strip above the header that says when BossBotix is competing, or how many days until the next event. It reads the team's events from FTCScout, so there are no dates to type in and nothing to remember to take down. Visitors can close it.</p>
+  <div class="bar-row chips" id="modes">
+    <button class="chip" data-m="live" aria-pressed="true">During an event</button>
+    <button class="chip" data-m="soon" aria-pressed="false">Event coming up</button>
+    <button class="chip" data-m="real" aria-pressed="false">Real data right now</button>
+  </div>
+  <p class="small muted" id="note">Preview: this is the Robot page with the banner switched on.</p>
+  <iframe class="frame" id="f" title="Robot page with the banner"></iframe>
+  <p class="small muted">To turn it on for real, add <code>&lt;script type="module" src="/featuretest/event-banner/banner.js"&gt;&lt;/script&gt;</code> to each page (or move the file into <code>assets/js</code>). "Real data" shows nothing between seasons, which is correct.</p>
+</main>
+<script>
+{
+  const f = document.getElementById("f");
+  function show(mode) {
+    f.src = "../../robot.html" + (mode === "real" ? "" : "?banner=" + mode);
+    f.onload = () => {
+      try {
+        f.contentWindow.sessionStorage.clear();
+        const s = f.contentDocument.createElement("script");
+        s.type = "module"; s.src = new URL("banner.js", location.href).href;
+        f.contentDocument.head.appendChild(s);
+      } catch (e) { document.getElementById("note").textContent = "The preview couldn't load: " + e.message; }
+    };
+  }
+  document.getElementById("modes").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    document.querySelectorAll("#modes button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    show(b.dataset.m);
+  });
+  show("live");
+}
+</script>
+</body>
+</html>

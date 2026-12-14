@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sponsor package builder, BossBotix feature test</title>
+<link rel="icon" href="../../assets/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ft.css">
+<style>
+  .builder { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+  .perks { display: grid; gap: 8px; }
+  .perk { display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center; background: var(--paper); border-radius: 6px; padding: 14px 16px; cursor: pointer; border: 2px solid transparent; }
+  .perk:has(input:checked) { border-color: var(--plate); }
+  .perk input { width: 22px; height: 22px; accent-color: var(--plate); margin: 0; }
+  .perk .t { font-weight: 600; }
+  .perk .lvl { font: 600 13px var(--sans); padding: 3px 9px; border-radius: 99px; color: #fff; }
+  .lvl.Bronze { background: #a0622d; } .lvl.Silver { background: #7c838c; } .lvl.Gold { background: #b8860b; }
+  .summary { position: sticky; top: 16px; }
+  .tier-name { font: 800 56px/0.9 var(--cond); margin: 0; }
+  .tier-price { font: 800 30px/1 var(--cond); color: var(--plate); }
+  .includes { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+  .form { display: grid; gap: 10px; }
+  .form label { display: grid; gap: 4px; font-weight: 600; font-size: 15px; }
+  .form input, .form textarea { font: 16px var(--sans); border: 2px solid var(--tile-seam); border-radius: 6px; padding: 10px 12px; }
+  .form input:focus, .form textarea:focus { outline: none; border-color: var(--plate); }
+  .copy-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 900px) { .builder { grid-template-columns: 1fr; } .summary { position: static; } }
+</style>
+</head>
+<body class="ft">
+<header class="ft-bar"><a href="../"><img src="../../assets/img/mark.svg" alt="" width="22" height="26"> BossBotix feature tests</a><span class="tag">Not on the live site</span></header>
+<main class="ft-wrap">
+  <h1>Build your sponsorship</h1>
+  <p class="lede">Tick what matters to your company. We'll show the tier that includes it, then you can send us a ready-written email.</p>
+  <div class="builder">
+    <div class="perks" id="perks"></div>
+    <aside class="panel summary" aria-live="polite">
+      <div>
+        <p class="muted small" id="pick-note">Your tier</p>
+        <p class="tier-name" id="tier">Bronze</p>
+        <p class="tier-price" id="price">₹2,75,000 and up</p>
+      </div>
+      <div class="field"><span>Everything you get</span><ul class="includes" id="includes"></ul></div>
+      <form class="form" id="form">
+        <label>Company <input id="company" autocomplete="organization" required></label>
+        <label>Your name <input id="name" autocomplete="name" required></label>
+        <label>Anything else? <textarea id="note" rows="3" placeholder="For example: we'd also like to lend you our 3D printer."></textarea></label>
+        <button class="btn yellow" type="submit">Write the email</button>
+      </form>
+      <div class="copy-row" id="after" hidden>
+        <button class="btn ghost" id="copy" type="button">Copy the email text</button>
+      </div>
+      <p class="small muted">It opens in your email app, addressed to bossbotix@dbis.in. Nothing is sent until you press send there.</p>
+    </aside>
+  </div>
+</main>
+<script>
+{
+  // Same tiers and perks as the Sponsor us page. Each perk lists the lowest tier that includes it.
+  const TIERS = [
+    { name: "Bronze", price: "₹2,75,000 and up" },
+    { name: "Silver", price: "₹6,00,000 and up" },
+    { name: "Gold", price: "₹10,00,000 and up" },
+  ];
+  const PERKS = [
+    { t: "Logo and link on our website", tier: 0 },
+    { t: "Thank-you post on our Instagram", tier: 0 },
+    { t: "Season update emails", tier: 0 },
+    { t: "Your logo at one outreach event you choose", tier: 0 },
+    { t: "Your logo at our outreach and teaching events", tier: 1 },
+    { t: "Mention in our judged presentations", tier: 1 },
+    { t: "\"Powered by\" credit in the BossBotix logo", tier: 2 },
+    { t: "Largest logo at events", tier: 2 },
+    { t: "Naming rights on a new team we fund", tier: 2 },
+  ];
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  $("perks").innerHTML = PERKS.map((p, i) => `<label class="perk"><input type="checkbox" data-i="${i}"${p.tier === 0 && i === 0 ? " checked" : ""}><span class="t">${esc(p.t)}</span><span class="lvl ${TIERS[p.tier].name}">${TIERS[p.tier].name}</span></label>`).join("");
+  let tier = 0;
+  function update() {
+    const picked = [...document.querySelectorAll("#perks input:checked")].map((x) => PERKS[+x.dataset.i]);
+    tier = picked.reduce((m, p) => Math.max(m, p.tier), 0);
+    $("tier").textContent = TIERS[tier].name;
+    $("price").textContent = TIERS[tier].price;
+    $("pick-note").textContent = picked.length ? "The tier that includes everything you ticked" : "Start here";
+    // everything at or below this tier, with the ticked ones first
+    const inc = PERKS.filter((p) => p.tier <= tier);
+    const ticked = new Set(picked);
+    $("includes").innerHTML = inc.sort((a, b) => ticked.has(b) - ticked.has(a)).map((p) => `<li>${ticked.has(p) ? "<b>" + esc(p.t) + "</b>" : esc(p.t)}</li>`).join("");
+  }
+  $("perks").addEventListener("change", update);
+  update();
+
+  let text = "";
+  $("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const company = $("company").value.trim(), name = $("name").value.trim(), note = $("note").value.trim();
+    const picked = [...document.querySelectorAll("#perks input:checked")].map((x) => "- " + PERKS[+x.dataset.i].t);
+    const subject = `${TIERS[tier].name} sponsorship: ${company}`;
+    text = `Hi BossBotix,\n\n${company} would like to talk about a ${TIERS[tier].name} sponsorship (${TIERS[tier].price}).\n\nWhat matters most to us:\n${picked.join("\n") || "- Happy to discuss"}\n${note ? "\n" + note + "\n" : ""}\nBest regards,\n${name}\n${company}`;
+    location.href = `mailto:bossbotix@dbis.in?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+    $("after").hidden = false;
+  });
+  $("copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(text); $("copy").textContent = "Copied"; } catch { $("copy").textContent = "Couldn't copy: select the text in your email app instead"; }
+  });
+}
+</script>
+</body>
+</html>

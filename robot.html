@@ -30,6 +30,7 @@
 <script defer src="assets/vendor/gsap.min.js"></script>
 <script defer src="assets/vendor/ScrollTrigger.min.js"></script>
 <script defer src="assets/vendor/lenis.min.js"></script>
+<script defer src="assets/js/sound.js"></script>
 <script defer src="assets/js/site.js"></script>
 <script type="module" src="assets/js/viewer.js"></script>
 </head>
@@ -64,6 +65,18 @@
       <div class="viewer">
         <canvas id="viewer-canvas" aria-label="3D model of Apotheosis. Drag to rotate." data-cursor="Drag"></canvas>
         <span class="tape">Drag me</span>
+        <div class="gfx">
+          <span class="pt-chip" data-pt hidden>Ray tracing <b>0</b></span>
+          <label class="gfx-pick">Graphics
+            <select id="quality">
+              <option value="auto">Auto</option>
+              <option value="ultra">Ultra (ray traced)</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+        </div>
         <div class="viewer-ui">
           <span class="muted">Straight from our Onshape CAD</span>
           <div class="alliance" role="group" aria-label="Alliance colour"><button type="button" data-alliance="blue" aria-pressed="true">Blue alliance</button><button type="button" data-alliance="red" aria-pressed="false">Red alliance</button></div>

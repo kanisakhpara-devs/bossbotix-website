@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Feature tests, BossBotix</title>
+<link rel="icon" href="../assets/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="ft.css">
+<style>
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: var(--paper); border-radius: 6px; padding: 22px; display: grid; gap: 10px; align-content: start; text-decoration: none; color: inherit; border: 2px solid transparent; }
+  .card:hover, .card:focus-visible { border-color: var(--plate); outline: none; }
+  .card h2 { font: 800 30px/1 var(--cond); margin: 0; }
+  .card p { margin: 0; color: var(--steel-soft); }
+  .card .use { font-size: 14px; color: var(--steel); }
+  .card .use b { font-weight: 600; }
+</style>
+</head>
+<body class="ft">
+<header class="ft-bar"><a href="../"><img src="../assets/img/mark.svg" alt="" width="22" height="26"> Back to bossbotix.org</a><span class="tag">Not on the live site</span></header>
+<main class="ft-wrap">
+  <h1>Feature tests</h1>
+  <p class="lede">Experiments built overnight on 13 December 2026. None of these are linked from the site yet. Try them, keep the ones you like, and tell Claude which to move onto the real pages. The full list of ideas, including ones not built, is in <code>featuretest/IDEAS.md</code>.</p>
+  <div class="cards">
+    <a class="card" href="photo-booth/"><h2>Photo booth</h2><p>Pose the robot and download a high-resolution photo. Path traced on strong graphics cards.</p><p class="use"><b>For:</b> Instagram, wallpapers, judging slides, sponsor decks.</p></a>
+    <a class="card" href="drive/"><h2>Drive Apotheosis</h2><p>A 2:30 match on a DECODE-style field. Pick up artifacts and shoot them in; the turret aims itself.</p><p class="use"><b>For:</b> outreach events and the home page.</p></a>
+    <a class="card" href="views/"><h2>X-ray and blueprint</h2><p>See the robot as a blueprint, as an X-ray through the side plates, or as a clay model.</p><p class="use"><b>For:</b> the Robot page, explaining how it works.</p></a>
+    <a class="card" href="timeline/"><h2>Season timeline</h2><p>Every event, match and award from FTCScout, with a score chart. Updates itself.</p><p class="use"><b>For:</b> replacing the hand-written Season page.</p></a>
+    <a class="card" href="ar/"><h2>Robot in your room</h2><p>Place Apotheosis at real size on your floor with a phone camera (AR).</p><p class="use"><b>For:</b> sponsors and judges on their phones.</p></a>
+    <a class="card" href="sponsor-builder/"><h2>Sponsor package builder</h2><p>Companies tick the perks they want, see the tier, and send a ready-written email.</p><p class="use"><b>For:</b> the Sponsor us page.</p></a>
+    <a class="card" href="event-banner/"><h2>Competition banner</h2><p>"Competing right now" or "next event in 12 days", worked out from FTCScout. Nothing to update by hand.</p><p class="use"><b>For:</b> every page, during the season.</p></a>
+    <a class="card" href="easter-egg/"><h2>The secret code</h2><p>↑↑↓↓←→←→BA makes Apotheosis spin with confetti. Seven taps on the logo on phones.</p><p class="use"><b>For:</b> fun. Every good site has one.</p></a>
+  </div>
+</main>
+<script type="module" src="easter-egg/konami.js"></script>
+</body>
+</html>

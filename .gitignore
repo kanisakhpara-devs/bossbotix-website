@@ -4,3 +4,6 @@ node_modules/
 *.log
 node_modules/
 export.gltf
+.dev.vars
+.dev.vars*
+.wrangler/

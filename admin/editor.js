@@ -1,0 +1,475 @@
+// BossBotix website editor.
+// Everyone: write, edit and remove news posts with a simple form.
+// Kanishq, Rishi, Jaden ("all" access): also edit any page Word-style.
+// Saving commits to GitHub through the site's worker; Cloudflare redeploys in about a minute.
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const PAGE_NAMES = {
+    "index.html": "Home", "robot.html": "Robot", "team.html": "Team", "season.html": "Season",
+    "outreach.html": "Outreach", "sponsors.html": "Sponsor us", "contact.html": "Contact",
+  };
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  let me = null;
+
+  /* ---------- server ---------- */
+  async function call(path, opts = {}) {
+    let r;
+    try {
+      r = await fetch("/admin/api/" + path, {
+        credentials: "same-origin", ...opts,
+        headers: { "Content-Type": "application/json", "X-BBX": "1", ...(opts.headers || {}) },
+      });
+    } catch { const e = new Error("Can't reach the website. Check your internet and try again."); e.status = 0; throw e; }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(data.error || `Something went wrong (error ${r.status}). Try again.`); e.status = r.status; throw e; }
+    return data;
+  }
+  function handle(err, where) {
+    if (err.status === 401) { showLogin("You were logged out. Log in again; your writing is still here."); return; }
+    where.textContent = err.message;
+  }
+
+  /* ---------- screens ---------- */
+  const SCREENS = ["login", "home", "compose", "done", "editor"];
+  function show(name) {
+    SCREENS.forEach((s) => ($(s).hidden = s !== name));
+    $("bar").hidden = name === "login";
+    scrollTo(0, 0);
+  }
+  document.addEventListener("click", (e) => {
+    const go = e.target.closest("[data-go]");
+    if (!go) return;
+    if (go.dataset.go === "home") leaveTo(goHome);
+  });
+  $("bar-home").addEventListener("click", (e) => { e.preventDefault(); leaveTo(goHome); });
+  function leaveTo(fn) {
+    if (!$("editor").hidden && pageDirty) {
+      return ask("Leave without saving?", "<p>Your changes to this page haven't been saved.</p>", "Leave", "Stay").then((ok) => ok && (pageDirty = false, fn()));
+    }
+    fn();
+  }
+
+  /* ---------- modal ---------- */
+  function ask(title, html, yes = "OK", no = "Cancel", wide = false) {
+    return new Promise((resolve) => {
+      $("modal-title").textContent = title;
+      $("modal-body").innerHTML = html;
+      $("modal-yes").textContent = yes;
+      $("modal-no").textContent = no;
+      $("modal-no").hidden = !no;
+      document.querySelector(".modal-card").classList.toggle("wide", wide);
+      $("modal").hidden = false;
+      const input = $("modal-body").querySelector("input");
+      (input || $("modal-yes")).focus();
+      const done = (v) => { $("modal").hidden = true; cleanup(); resolve(v); };
+      const yesFn = () => done(input ? input.value : true);
+      const noFn = () => done(false);
+      const key = (e) => { if (e.key === "Escape") noFn(); if (e.key === "Enter" && input) yesFn(); };
+      $("modal-yes").addEventListener("click", yesFn);
+      $("modal-no").addEventListener("click", noFn);
+      document.addEventListener("keydown", key);
+      function cleanup() { $("modal-yes").removeEventListener("click", yesFn); $("modal-no").removeEventListener("click", noFn); document.removeEventListener("keydown", key); }
+    });
+  }
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  /* ---------- log in ---------- */
+  function showLogin(msg) {
+    show("login");
+    $("login-error").textContent = msg || "";
+    $("password").focus();
+  }
+  $("show-pw").addEventListener("click", () => {
+    const p = $("password"); p.type = p.type === "password" ? "text" : "password";
+    $("show-pw").textContent = p.type === "password" ? "Show" : "Hide";
+  });
+  $("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("login-error").textContent = "";
+    const btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true; btn.textContent = "Checking…";
+    try {
+      await call("login", { method: "POST", body: JSON.stringify({ password: $("password").value.trim() }) });
+      $("password").value = "";
+      await enter();
+    } catch (err) {
+      $("login-error").textContent = err.status === 401 ? "That password isn't right. Check the spelling (it's all lowercase, no spaces)." : err.message;
+      $("password").select();
+    } finally { btn.disabled = false; btn.textContent = "Log in"; }
+  });
+  $("logout").addEventListener("click", () => leaveTo(async () => {
+    await call("logout", { method: "POST" }).catch(() => {});
+    me = null;
+    showLogin();
+  }));
+
+  async function enter() {
+    me = await call("me");
+    $("who").textContent = `Logged in as ${me.user}`;
+    $("hello").textContent = `Hi ${me.user}`;
+    $("edit-pages").hidden = me.access !== "all";
+    goHome();
+  }
+
+  /* ---------- home: list posts ---------- */
+  let posts = [];
+  async function goHome() {
+    show("home");
+    const list = $("post-list");
+    list.innerHTML = '<li class="muted">Loading posts…</li>';
+    try {
+      posts = (await call("news")).posts;
+      if (!posts.length) { list.innerHTML = '<li class="muted">No posts yet. Write the first one!</li>'; return; }
+      list.innerHTML = posts.map((p, i) => `
+        <li class="item">
+          <span class="thumb" style="${p.image ? `background-image:url('${esc(p.image)}')` : ""}"></span>
+          <div><div class="t">${esc(p.title)}</div><div class="d">${niceDate(p.date)}</div></div>
+          <div class="row-actions">
+            <button type="button" class="ghost" data-edit="${i}">Edit</button>
+            <button type="button" class="ghost" data-del="${i}">Remove</button>
+          </div>
+        </li>`).join("");
+    } catch (err) { list.innerHTML = ""; const li = document.createElement("li"); li.className = "error"; list.append(li); handle(err, li); }
+  }
+  $("post-list").addEventListener("click", async (e) => {
+    const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
+    if (ed) openCompose(posts[+ed.dataset.edit]);
+    if (del) {
+      const p = posts[+del.dataset.del];
+      const ok = await ask("Remove this post?", `<p><b>${esc(p.title)}</b> will disappear from the website. You can't undo this here.</p>`, "Remove post", "Keep it");
+      if (!ok) return;
+      del.disabled = true; del.textContent = "Removing…";
+      try { await call("news?id=" + encodeURIComponent(p.id), { method: "DELETE" }); goHome(); }
+      catch (err) { del.disabled = false; del.textContent = "Remove"; ask("Couldn't remove it", `<p>${esc(err.message)}</p>`, "OK", ""); }
+    }
+  });
+  $("new-post").addEventListener("click", () => openCompose(null));
+  function niceDate(iso) { const [y, m, d] = (iso || "").split("-").map(Number); return y ? `${d} ${MONTHS[m - 1]} ${y}` : ""; }
+  function today() { const t = new Date(); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 10); }
+
+  /* ---------- compose ---------- */
+  let editing = null;      // post being edited, or null for new
+  let photo = null;        // { dataURL } new photo waiting to upload, or { url } existing one
+  const DRAFT = "bbx-news-draft";
+
+  function openCompose(post) {
+    editing = post;
+    $("compose-title").textContent = post ? "Edit post" : "Write a news post";
+    $("publish").textContent = post ? "Save changes" : "Publish post";
+    $("compose-error").textContent = "";
+    $("draft-note").hidden = true;
+    let d = post ? { title: post.title, date: post.date, body: post.body, alt: post.alt, image: post.image } : null;
+    if (!post) {
+      try { const saved = JSON.parse(localStorage.getItem(DRAFT) || "null"); if (saved && (saved.title || textOf(saved.body))) { d = saved; $("draft-note").hidden = false; } } catch {}
+    }
+    d = d || { title: "", date: today(), body: "", alt: "" };
+    $("f-title").value = d.title || "";
+    $("f-date").value = d.date || today();
+    $("f-body").innerHTML = d.body || "";
+    $("f-alt").value = d.alt || "";
+    setPhoto(d.photo ? { dataURL: d.photo } : d.image ? { url: d.image } : null);
+    show("compose");
+    $("f-title").focus();
+  }
+  $("discard-draft").addEventListener("click", () => {
+    try { localStorage.removeItem(DRAFT); } catch {}
+    openCompose(null);
+    $("draft-note").hidden = true;
+  });
+  function textOf(html) { const t = document.createElement("div"); t.innerHTML = html || ""; return t.textContent.trim(); }
+
+  function saveDraft() {
+    if (editing) return;
+    const d = { title: $("f-title").value, date: $("f-date").value, body: $("f-body").innerHTML, alt: $("f-alt").value };
+    if (photo?.dataURL && photo.dataURL.length < 1_500_000) d.photo = photo.dataURL;
+    try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch { try { delete d.photo; localStorage.setItem(DRAFT, JSON.stringify(d)); } catch {} }
+  }
+  ["f-title", "f-date", "f-alt"].forEach((id) => $(id).addEventListener("input", saveDraft));
+  $("f-body").addEventListener("input", saveDraft);
+
+  // Body: paste as plain text (so Word / Google Docs styling doesn't come along)
+  $("f-body").addEventListener("paste", (e) => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData("text/plain");
+    const html = text.split(/\n\s*\n/).map((para) => `<p>${esc(para).replace(/\n/g, "<br>")}</p>`).join("");
+    document.execCommand("insertHTML", false, html);
+  });
+  $("f-body").addEventListener("focus", () => { try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch {} });
+  document.querySelector(".mini-bar").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-cmd]");
+    if (!b) return;
+    const box = $("f-body");
+    if (b.dataset.cmd === "link") {
+      const sel = getSelection();
+      if (!sel.rangeCount || sel.isCollapsed || !box.contains(sel.anchorNode)) {
+        ask("Select some words first", "<p>Highlight the words you want to turn into a link, then click Link.</p>", "OK", ""); return;
+      }
+      const range = sel.getRangeAt(0);
+      let url = await ask("Add a link", '<p>Paste the web address:</p><input id="link-url" placeholder="https://…">', "Add link");
+      if (!url) return;
+      url = url.trim();
+      if (!/^(https?:\/\/|mailto:|\/)/i.test(url)) url = "https://" + url;
+      box.focus(); sel.removeAllRanges(); sel.addRange(range);
+      document.execCommand("createLink", false, url);
+    } else { box.focus(); document.execCommand(b.dataset.cmd); }
+    saveDraft(); syncMini();
+  });
+  function syncMini() {
+    document.querySelectorAll(".mini-bar button[data-cmd]").forEach((b) => {
+      if (b.dataset.cmd !== "link") { try { b.classList.toggle("on", document.queryCommandState(b.dataset.cmd)); } catch {} }
+    });
+  }
+  document.addEventListener("selectionchange", () => { if (!$("compose").hidden) syncMini(); });
+
+  // Photo: drag, drop or click. Big phone photos are shrunk before upload.
+  const drop = $("drop");
+  drop.addEventListener("click", () => $("photo-file").click());
+  drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("photo-file").click(); } });
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) takePhoto(f); });
+  $("photo-file").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) takePhoto(f); });
+  $("remove-photo").addEventListener("click", () => { setPhoto(null); saveDraft(); });
+
+  async function takePhoto(file) {
+    if (!file.type.startsWith("image/")) { $("compose-error").textContent = "That file isn't a photo. Choose a JPG or PNG."; return; }
+    $("drop-text").textContent = "Getting the photo ready…";
+    try {
+      setPhoto({ dataURL: await shrink(file, 1600) });
+      $("compose-error").textContent = "";
+      saveDraft();
+      $("f-alt").focus();
+    } catch { $("drop-text").textContent = "Click to add a photo"; $("compose-error").textContent = "That photo couldn't be opened. Try a different one, or take a screenshot of it."; }
+  }
+  function shrink(file, max) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  function setPhoto(p) {
+    photo = p;
+    const src = p ? p.dataURL || p.url : "";
+    $("photo-preview").hidden = !p;
+    if (p) $("photo-preview").src = src; else $("photo-preview").removeAttribute("src");
+    $("drop-text").hidden = !!p;
+    $("drop-text").textContent = "Click to add a photo";
+    drop.classList.toggle("has-photo", !!p);
+    $("photo-tools").hidden = !p;
+    if (!p) $("f-alt").value = "";
+  }
+
+  function collect() {
+    const title = $("f-title").value.trim();
+    const body = $("f-body").innerHTML.trim();
+    if (!title) return { error: "Give the post a title (step 1).", focus: "f-title" };
+    if (!textOf(body)) return { error: "Write something in the post (step 4).", focus: "f-body" };
+    if (!$("f-date").value) return { error: "Pick a date (step 2).", focus: "f-date" };
+    return { title, date: $("f-date").value, body, alt: $("f-alt").value.trim() };
+  }
+
+  $("preview-btn").addEventListener("click", () => {
+    const d = collect();
+    if (d.error) { $("compose-error").textContent = d.error; $(d.focus).focus(); return; }
+    const img = photo ? `<img class="post-photo" src="${esc(photo.dataURL || photo.url)}" alt="">` : "";
+    const doc = `<!doctype html><html class="js"><head><base href="/"><link rel="stylesheet" href="/assets/css/style.css"><style>body{padding:30px 0;background:#d6d8db}</style></head><body><div class="wrap"><article class="post"><time>${niceDate(d.date)}</time><div><h2>${esc(d.title)}</h2>${img}<div class="post-body">${d.body}</div></div></article></div></body></html>`;
+    ask("This is how it will look", `<iframe sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe>`, "Looks good", "", true);
+  });
+
+  $("publish").addEventListener("click", async () => {
+    const d = collect();
+    $("compose-error").textContent = "";
+    if (d.error) { $("compose-error").textContent = d.error; $(d.focus).focus(); return; }
+    if (photo && !d.alt) { $("compose-error").textContent = "Say what's in the photo (under the photo), so everyone can understand it."; $("f-alt").focus(); return; }
+    const ok = await ask(editing ? "Save your changes?" : "Publish this post?", `<p><b>${esc(d.title)}</b> will go on the News page for everyone to see.</p>`, editing ? "Save changes" : "Publish");
+    if (!ok) return;
+    const btn = $("publish");
+    btn.disabled = true;
+    try {
+      if (photo?.dataURL) {
+        btn.textContent = "Uploading photo…";
+        const up = await call("upload", { method: "POST", body: JSON.stringify({ filename: "news-photo.jpg", data: photo.dataURL.split(",")[1] }) });
+        photo = { url: up.url };
+      }
+      btn.textContent = editing ? "Saving…" : "Publishing…";
+      const payload = { ...d, image: photo?.url || "", id: editing?.id };
+      await call("news", { method: editing ? "PUT" : "POST", body: JSON.stringify(payload) });
+      if (!editing) { try { localStorage.removeItem(DRAFT); } catch {} }
+      $("done-title").textContent = editing ? "Changes saved" : "Published!";
+      show("done");
+    } catch (err) {
+      handle(err, $("compose-error"));
+    } finally { btn.disabled = false; btn.textContent = editing ? "Save changes" : "Publish post"; }
+  });
+
+  /* ---------- page editor (full access) ---------- */
+  const HEADING_CLASS = { h1: "t-page", h2: "t-section", h3: "t-card" };
+  let current = null, doc = null, main = null, savedHTML = "", pageDirty = false, selectedImg = null;
+
+  $("edit-pages").addEventListener("click", () => {
+    const sel = $("page");
+    sel.innerHTML = me.pages.map((p) => `<option value="${p}">${PAGE_NAMES[p] || p}</option>`).join("");
+    show("editor");
+    loadPage(sel.value);
+  });
+  function setStatus(text, kind) { const s = $("status"); s.textContent = text; s.className = "status" + (kind ? " " + kind : ""); }
+  function setDirty(v) { pageDirty = v; $("save").disabled = !v; setStatus(v ? "Unsaved changes" : "All changes saved", v ? "dirty" : ""); }
+
+  $("page").addEventListener("change", async (e) => {
+    if (pageDirty && !(await ask("Switch pages?", "<p>Your changes to this page haven't been saved and will be lost.</p>", "Switch", "Stay"))) { e.target.value = current.path; return; }
+    loadPage(e.target.value);
+  });
+
+  const EDIT_CSS = `
+    html.booting body > * { visibility: visible !important; }
+    .explode { height: auto !important; }
+    .explode-stage { position: relative !important; height: auto !important; overflow: visible !important; padding: 150px 0 80px; }
+    .explode-stage canvas, .callouts, .spec-card, .hero-hint, .backdrop, .vignette, .robot-loading { display: none !important; }
+    .hero-copy { position: relative !important; transform: none !important; inset: auto !important; max-width: 680px; margin-left: var(--pad); opacity: 1 !important; }
+    .viewer canvas { display: none; }
+    .site-header { position: absolute !important; }
+    [data-split] *, .reveal { opacity: 1 !important; transform: none !important; }
+    main[contenteditable] { outline: none; caret-color: #1f55c9; }
+    main p:hover, main h1:hover, main h2:hover, main h3:hover, main li:hover, main td:hover, main th:hover, main a:hover { outline: 1px dashed rgba(31, 85, 201, 0.45); outline-offset: 3px; }
+    img.bbx-selected { outline: 3px solid #1f55c9 !important; outline-offset: 2px; }
+    a { cursor: text; }`;
+
+  async function loadPage(path) {
+    setStatus("Loading…"); $("save").disabled = true;
+    try {
+      const page = await call("page?path=" + encodeURIComponent(path));
+      current = { path, sha: page.sha };
+      $("view").href = "/" + (path === "index.html" ? "" : path.replace(/\.html$/, ""));
+      const html = page.html
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+        .replace(/<base\b[^>]*>/gi, "")
+        .replace(/<head>/i, `<head><base href="/"><style>${EDIT_CSS}</style>`);
+      const frame = $("doc");
+      frame.onload = () => wireDocument(frame);
+      frame.srcdoc = html;
+    } catch (e) { setStatus(e.message, "bad"); if (e.status === 401) showLogin("You were logged out. Log in again."); }
+  }
+  function wireDocument(frame) {
+    doc = frame.contentDocument;
+    main = doc.querySelector("main");
+    if (!main) { setStatus("This page has nothing to edit.", "bad"); return; }
+    main.contentEditable = "true";
+    try { doc.execCommand("defaultParagraphSeparator", false, "p"); doc.execCommand("styleWithCSS", false, false); } catch {}
+    savedHTML = serialize();
+    setDirty(false);
+    doc.addEventListener("input", () => setDirty(serialize() !== savedHTML));
+    doc.addEventListener("keydown", keys);
+    doc.addEventListener("click", (e) => {
+      if (e.target.closest("a")) e.preventDefault();
+      selectImage(e.target.tagName === "IMG" ? e.target : null);
+    });
+    doc.addEventListener("selectionchange", syncRibbon);
+  }
+  function selectImage(img) {
+    if (selectedImg) selectedImg.classList.remove("bbx-selected");
+    selectedImg = img;
+    if (img) img.classList.add("bbx-selected");
+  }
+  function serialize() {
+    const clone = main.cloneNode(true);
+    clone.querySelectorAll("[contenteditable]").forEach((el) => el.removeAttribute("contenteditable"));
+    clone.querySelectorAll("img[data-src]").forEach((img) => { img.setAttribute("src", img.dataset.src); img.removeAttribute("data-src"); });
+    clone.querySelectorAll(".bbx-selected").forEach((el) => { el.classList.remove("bbx-selected"); if (!el.className) el.removeAttribute("class"); });
+    return clone.innerHTML;
+  }
+  function exec(cmd, value) {
+    if (!doc) return;
+    doc.defaultView.focus();
+    doc.execCommand(cmd, false, value);
+    setDirty(serialize() !== savedHTML);
+    syncRibbon();
+  }
+  document.querySelector(".ribbon").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-ecmd]");
+    if (!b) return;
+    const cmd = b.dataset.ecmd;
+    if (cmd === "link") return pageLink();
+    if (cmd === "image") return $("image-file").click();
+    exec(cmd);
+  });
+  $("block").addEventListener("change", (e) => {
+    const tag = e.target.value;
+    exec("formatBlock", `<${tag}>`);
+    const node = doc.getSelection()?.anchorNode;
+    const el = node && (node.nodeType === 1 ? node : node.parentElement)?.closest("h1,h2,h3,p");
+    if (el && HEADING_CLASS[tag]) el.className = HEADING_CLASS[tag];
+    else if (el && tag === "p") el.removeAttribute("class");
+    setDirty(serialize() !== savedHTML);
+  });
+  function syncRibbon() {
+    if (!doc) return;
+    for (const b of document.querySelectorAll(".ribbon button[data-ecmd]")) {
+      if (["bold", "italic", "underline", "insertUnorderedList", "insertOrderedList"].includes(b.dataset.ecmd)) {
+        try { b.classList.toggle("on", doc.queryCommandState(b.dataset.ecmd)); } catch {}
+      }
+    }
+    const node = doc.getSelection()?.anchorNode;
+    const el = node && (node.nodeType === 1 ? node : node.parentElement)?.closest("h1,h2,h3,p");
+    $("block").value = el ? el.tagName.toLowerCase() : "p";
+  }
+  async function pageLink() {
+    const sel = doc?.getSelection();
+    if (!sel || sel.isCollapsed) { setStatus("Select some text first, then click Link.", "bad"); return; }
+    const range = sel.getRangeAt(0);
+    const existing = sel.anchorNode?.parentElement?.closest("a")?.getAttribute("href") || "";
+    const url = await ask("Link to", `<p>A web address, or a page like /team:</p><input id="link-url" value="${esc(existing)}" placeholder="https://…">`, "Add link");
+    if (!url) return;
+    doc.defaultView.focus(); sel.removeAllRanges(); sel.addRange(range);
+    exec("createLink", url.trim());
+  }
+  $("image-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setStatus("Uploading image…");
+    try {
+      const dataURL = await shrink(file, 2000);
+      const { url } = await call("upload", { method: "POST", body: JSON.stringify({ filename: file.name.replace(/\.[^.]+$/, ".jpg"), data: dataURL.split(",")[1] }) });
+      const alt = (await ask("Describe the image", '<p>A few words about what is in it:</p><input id="alt-in">', "Add image")) || "";
+      if (selectedImg) { selectedImg.src = dataURL; selectedImg.dataset.src = url; selectedImg.alt = alt; }
+      else {
+        const box = doc.getSelection()?.anchorNode?.parentElement?.closest(".photo");
+        const html = `<img src="${dataURL}" data-src="${url}" alt="${esc(alt)}">`;
+        if (box) box.innerHTML = html; else exec("insertHTML", html);
+      }
+      setDirty(true);
+      setStatus("Image added. Save to publish it.", "dirty");
+    } catch (err) { setStatus(err.message, "bad"); }
+  });
+  async function savePage() {
+    if (!pageDirty || !current) return;
+    $("save").disabled = true; setStatus("Saving…");
+    try {
+      const html = serialize();
+      const r = await call("page", { method: "PUT", body: JSON.stringify({ path: current.path, sha: current.sha, main: html }) });
+      current.sha = r.sha; savedHTML = html; pageDirty = false;
+      setStatus("Saved. Live on the site in about a minute.");
+    } catch (e) { setStatus(e.message, "bad"); $("save").disabled = false; if (e.status === 401) showLogin("You were logged out. Log in again."); }
+  }
+  $("save").addEventListener("click", savePage);
+  function keys(e) {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); if (!$("editor").hidden) savePage(); else if (!$("compose").hidden) $("publish").click(); }
+    if (mod && e.key.toLowerCase() === "k" && !$("editor").hidden) { e.preventDefault(); pageLink(); }
+  }
+  document.addEventListener("keydown", keys);
+  addEventListener("beforeunload", (e) => { if (pageDirty) { e.preventDefault(); e.returnValue = ""; } });
+
+  /* ---------- start ---------- */
+  call("me").then(() => enter()).catch((e) => showLogin(e.status === 401 ? "" : e.message));
+})();

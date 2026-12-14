@@ -6,17 +6,23 @@ import {
   WebGLRenderer, Scene, Box3, PerspectiveCamera, Group, Mesh, Vector3,
   CylinderGeometry, TorusGeometry, PlaneGeometry,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture,
-  DirectionalLight, HemisphereLight, PMREMGenerator,
+  DirectionalLight, HemisphereLight, PMREMGenerator, Matrix4,
   ACESFilmicToneMapping, SRGBColorSpace, MathUtils,
+  PCFShadowMap, ShadowMaterial, CubeCamera, WebGLCubeRenderTarget, HalfFloatType,
+  WebGLRenderTarget, ShaderMaterial, BufferAttribute, OrthographicCamera, FloatType, DataTexture, RGBAFormat,
+  EquirectangularReflectionMapping, LinearSRGBColorSpace, NormalBlending,
   GLTFLoader, RoomEnvironment, RoundedBoxGeometry, MeshoptDecoder,
 } from "../vendor/three.min.js";
+import { pickQuality, frameWatch, lower, TIERS } from "./quality.js";
+import { addWear, WEAR_KIND } from "./wear.js";
 
 // The real robot, exported from Onshape and processed for the web.
 // Phones get a lighter copy (fasteners removed, fewer triangles).
 const PHONE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
 // Bump MODEL_VERSION whenever you replace the .glb files, so browsers fetch the new ones.
-const MODEL_VERSION = "5";
-export const MODEL_URL = (PHONE ? "assets/models/apotheosis-phone.glb" : "assets/models/apotheosis.glb") + "?v=" + MODEL_VERSION;
+const MODEL_VERSION = "7";
+// (window.BBX_MODELS can point somewhere else, used only by private test previews)
+const modelURL = (light) => (window.BBX_MODELS ? window.BBX_MODELS[light ? "light" : "full"] : (light ? "assets/models/apotheosis-phone.glb" : "assets/models/apotheosis.glb") + "?v=" + MODEL_VERSION);
 
 // Part list. Edit names and descriptions here.
 // If you export a real model, name the top-level parts in Onshape with these
@@ -193,6 +199,38 @@ function contactShadow() {
   return m;
 }
 
+// Renders three's studio room into a cube, then unwraps it into a 512 x 256 panorama in memory.
+function studioPanorama(renderer) {
+  const cube = new WebGLCubeRenderTarget(256, { type: HalfFloatType });
+  new CubeCamera(0.05, 50, cube).update(renderer, new RoomEnvironment());
+  const W = 512, H = 256;
+  const rt = new WebGLRenderTarget(W, H, { type: FloatType });
+  const quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+    uniforms: { cube: { value: cube.texture } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: `uniform samplerCube cube; varying vec2 vUv;
+      void main() {
+        float phi = (vUv.x - 0.5) * 6.28318530718, lat = (vUv.y - 0.5) * 3.14159265359;
+        vec3 d = vec3(cos(phi) * cos(lat), sin(lat), sin(phi) * cos(lat));
+        gl_FragColor = vec4(textureCube(cube, d).rgb, 1.0);
+      }`,
+    depthTest: false, depthWrite: false,
+  }));
+  const s = new Scene(); s.add(quad);
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  renderer.render(s, new OrthographicCamera(-1, 1, 1, -1, 0, 1));
+  const data = new Float32Array(W * H * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, W, H, data);
+  renderer.setRenderTarget(prev);
+  rt.dispose(); cube.dispose(); quad.geometry.dispose(); quad.material.dispose();
+  const tex = new DataTexture(data, W, H, RGBAFormat, FloatType);
+  tex.mapping = EquirectangularReflectionMapping;
+  tex.colorSpace = LinearSRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 async function tryLoadGLB(url, onProgress) {
   if (!url) return null;
   try {
@@ -225,6 +263,7 @@ export const COLOURS = {
   intakewheel: { c: 0x45d14e, metal: 0.0,  rough: 0.7 },   // compliant wheels
   flywheel:    { c: 0x45d14e, metal: 0.1,  rough: 0.55 },  // flywheel
   battery:     { c: 0x141619, metal: 0.2,  rough: 0.6 },
+  greekplate:  { c: 0xb8e2f4, metal: 0.15, rough: 0.4 },  // the plate with the Greek lettering
 };
 export const ALLIANCE = { blue: 0x1f55c9, red: 0xd22630 };
 const plateMats = new Set();
@@ -234,9 +273,34 @@ export function setAlliance(name) {
   plateMats.forEach((m) => m.color.set(ALLIANCE[name]));
 }
 
-function paint(m) {
+let plateTex = null;
+function plateTexture() {
+  if (plateTex) return plateTex;
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 400;
+  const ctx = c.getContext("2d");
+  const draw = () => {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.font = '800 340px "Barlow Condensed", "Arial Narrow", sans-serif';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("33829", c.width / 2, c.height / 2 + 12, c.width * 0.96);
+    plateTex.needsUpdate = true;
+  };
+  plateTex = new CanvasTexture(c);
+  plateTex.colorSpace = SRGBColorSpace;
+  plateTex.anisotropy = 8;
+  draw();
+  document.fonts?.load('800 340px "Barlow Condensed"').then(draw).catch(() => {});
+  return plateTex;
+}
+
+export function paint(m) {
   const cat = (m.name || "").startsWith("cat:") ? m.name.slice(4) : null;
-  if (cat === "numberplate") {
+  if (cat === "polycarb") {
+    // clear 2 mm polycarbonate: you see the number plate through it
+    m.color.set(0xdfe8ee); m.metalness = 0; m.roughness = 0.08;
+    m.transparent = true; m.opacity = 0.22; m.depthWrite = false;
+  } else if (cat === "numberplate") {
     m.color.set(ALLIANCE[alliance]); m.metalness = 0.15; m.roughness = 0.45;
     plateMats.add(m);
   } else if (cat === "vision") {
@@ -291,15 +355,25 @@ function useGLB(scene) {
   return { root, groups };
 }
 
-export function createRobot(canvas, { onFrame } = {}) {
+export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  // How good can it look on this device? (see quality.js)
+  let Q = pickQuality(renderer.getContext());
+  if (!pathTrace) Q = { ...Q, pathTrace: false }; // pages with their own materials opt out
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
+  canvas.dataset.quality = Q.name;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = SRGBColorSpace;
 
   const scene = new Scene();
-  scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  if (Q.pathTrace) {
+    // the studio as a flat panorama, which both the normal renderer and the path tracer can use
+    try { scene.environment = studioPanorama(renderer); }
+    catch { scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; Q = { ...Q, pathTrace: false }; }
+  } else {
+    scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  }
   scene.environmentIntensity = 0.85;
   const key = new DirectionalLight(0xffffff, 2.2); key.position.set(3, 6, 4); scene.add(key);
   const rim = new DirectionalLight(0x56aeff, 1.6); rim.position.set(-4, 3, -5); scene.add(rim);
@@ -309,12 +383,32 @@ export function createRobot(canvas, { onFrame } = {}) {
   const pivot = new Group(); scene.add(pivot);
   let model = { root: new Group(), groups: {} };
   pivot.add(model.root);
-  pivot.add(contactShadow());
+  const contact = contactShadow();
+  pivot.add(contact);
+  // real shadows from the key light (high and ultra)
+  let shadowPlane = null;
+  function setShadows(on) {
+    renderer.shadowMap.enabled = on;
+    key.castShadow = on;
+    if (on && !shadowPlane) {
+      renderer.shadowMap.type = PCFShadowMap;
+      key.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
+      const sc = key.shadow.camera;
+      sc.left = -1.5; sc.right = 1.5; sc.top = 1.5; sc.bottom = -1.5; sc.near = 2; sc.far = 14;
+      key.shadow.bias = -0.0004; key.shadow.normalBias = 0.015; key.shadow.radius = 4;
+      shadowPlane = new Mesh(new PlaneGeometry(7, 7), new ShadowMaterial({ opacity: 0.22 }));
+      shadowPlane.rotation.x = -Math.PI / 2; shadowPlane.position.y = -0.553; shadowPlane.receiveShadow = true;
+      pivot.add(shadowPlane);
+    }
+    if (shadowPlane) shadowPlane.visible = on;
+    scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  }
+  if (Q.shadows) setShadows(true);
   const setHomes = () => {
     for (const g of Object.values(model.groups)) g.userData.home = g.position.clone();
     model.groups.drive?.children.forEach((m) => (m.userData.home = m.position.clone()));
   };
-  const loaded = tryLoadGLB(MODEL_URL, (f) => canvas.dispatchEvent(new CustomEvent("robot-progress", { detail: f }))).then((glb) => {
+  const loaded = tryLoadGLB(modelURL(PHONE || Q.lightModel), (f) => canvas.dispatchEvent(new CustomEvent("robot-progress", { detail: f }))).then((glb) => {
     pivot.remove(model.root);
     model = glb ? useGLB(glb) : buildProcedural();
     setHomes();
@@ -336,6 +430,54 @@ export function createRobot(canvas, { onFrame } = {}) {
       }
     });
     addAnchor("flywheel", flywheels[0] || model.root);
+    // intake wheels share one axle, so they spin together about their centre
+    intakeWheels = [];
+    model.root.traverse((o) => {
+      if (o.isMesh && /intakewheel/.test(o.material?.name || "")) {
+        o.geometry.computeBoundingBox();
+        const c = o.geometry.boundingBox.getCenter(new Vector3());
+        o.geometry.translate(-c.x, -c.y, -c.z); o.position.add(c);
+        intakeWheels.push(o);
+      }
+    });
+    // the turret swings about the centre of its bearing
+    const tg = model.groups.turret;
+    if (tg && tg.parent) {
+      turretCentre = tg.parent.worldToLocal(new Box3().setFromObject(tg).getCenter(new Vector3()));
+    }
+    // the CAD's number plate digits barely show on screen, so add a crisp decal.
+    // Measured in the robot's own space (the file's coordinates are compressed).
+    pivot.updateMatrixWorld(true);
+    model.root.traverse((o) => {
+      if (!o.isMesh || !/numberplate/.test(o.material?.name || "")) return;
+      const pos = o.geometry.attributes.position;
+      const sides = {};
+      const v = new Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        pivot.worldToLocal(v);
+        const k = v.x >= 0 ? 1 : -1;
+        (sides[k] = sides[k] || new Box3()).expandByPoint(v);
+      }
+      for (const [k, b] of Object.entries(sides)) {
+        const s = Number(k), size = b.getSize(new Vector3()), c = b.getCenter(new Vector3());
+        if (size.z < 0.05) continue;
+        // white 33829 decal on the outside face of the plate
+        const back = new Mesh(new PlaneGeometry(size.z * 0.92, size.y * 0.7), new MeshBasicMaterial({ map: plateTexture(), transparent: true, depthWrite: false }));
+        back.rotation.y = s * Math.PI / 2;
+        back.position.set(s > 0 ? b.max.x + 0.004 : b.min.x - 0.004, c.y, c.z);
+        pivot.add(back);
+        plateBacks.push(back);
+      }
+    });
+    pivot.updateMatrixWorld(true);
+    model.root.traverse((o) => {
+      if (!o.isMesh) return;
+      const clear = /polycarb/.test(o.material?.name || "");
+      o.castShadow = !clear; o.receiveShadow = true;
+    });
+    if (Q.wear) applyWear();
+    if (Q.pathTrace) decompress(model.root);
     pivot.rotation.y = keepRot;
     model.root.scale.setScalar(0.001);
     reveal = 0;
@@ -343,13 +485,164 @@ export function createRobot(canvas, { onFrame } = {}) {
     return !!glb;
   });
 
-  const state = { explode: 0, rotY: -0.6, tilt: 0.32, dist: 7, shift: 0.2, shiftY: 0, focus: null, spin: 1, driveOut: 0, mix: 0, fov: 30, roll: 0, camPos: new Vector3(0, 1, 4), look: new Vector3(0, 0.2, 0) };
+  let fading = false;
+  const state = { hold: false, explode: 0, rotY: -0.6, tilt: 0.32, dist: 7, shift: 0.2, shiftY: 0, focus: null, spin: 1, driveOut: 0, swing: 0, roll2: 0, mix: 0, fov: 30, roll: 0, camPos: new Vector3(0, 1, 4), look: new Vector3(0, 0.2, 0) };
   const target = { ...state, camPos: state.camPos.clone(), look: state.look.clone() };
-  let w = 0, h = 0, running = false, visible = true, last = performance.now(), reveal = 1, anchors = {}, flywheels = [];
+  let w = 0, h = 0, running = false, visible = true, last = performance.now(), reveal = 1, anchors = {}, flywheels = [], intakeWheels = [], turretCentre = null, clock = 0, plateBacks = [];
 
+  // Surface wear: each moving part gets its own frame so the pattern sticks to it.
+  const wearFrames = []; // [frameObject, restMatrix, uniformMatrix]
+  function applyWear() {
+    const spinning = new Set([...flywheels, ...intakeWheels]);
+    const groupSet = new Set(Object.values(model.groups));
+    const frameOf = (o) => {
+      if (spinning.has(o)) return o;
+      for (let p = o; p && p !== model.root; p = p.parent) {
+        if (p.parent === model.groups.drive) return p; // each drive corner moves on its own
+        if (groupSet.has(p)) return p;
+      }
+      return model.root;
+    };
+    const mats = new Map(), frames = new Map();
+    model.root.traverse((o) => {
+      if (!o.isMesh) return;
+      const cat = (o.material?.name || "").replace("cat:", "");
+      if (!WEAR_KIND[cat]) return;
+      const f = frameOf(o);
+      if (!frames.has(f)) { const u = new Matrix4(); frames.set(f, u); wearFrames.push([f, f.matrixWorld.clone(), u]); }
+      const keyM = o.material.uuid + f.uuid;
+      if (!mats.has(keyM)) {
+        const m = o.material.clone();
+        m.name = o.material.name;
+        if (cat === "numberplate") plateMats.add(m);
+        addWear(m, cat, 1 / 1.6, frames.get(f));
+        mats.set(keyM, m);
+      }
+      o.material = mats.get(keyM);
+    });
+  }
+  // The file stores positions and normals as compressed integers. The normal renderer
+  // scales them back on the graphics card, but the path tracer reads the raw numbers,
+  // so for ultra we unpack them into plain floats once.
+  function decompress(root) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = o.geometry;
+      for (const name of Object.keys(g.attributes)) {
+        const a = g.attributes[name];
+        if (!a.normalized && !a.isInterleavedBufferAttribute && a.array instanceof Float32Array) continue;
+        const n = a.count, size = a.itemSize, out = new Float32Array(n * size);
+        const get = [a.getX, a.getY, a.getZ, a.getW];
+        for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) out[i * size + c] = get[c].call(a, i);
+        g.setAttribute(name, new BufferAttribute(out, size));
+      }
+    });
+  }
+  function updateWear() {
+    for (const [f, rest, u] of wearFrames) u.copy(f.matrixWorld).invert().premultiply(rest);
+  }
+
+  // Ultra: a path tracer takes over whenever the picture holds still.
+  let lastSampleShown = -1;
+  let capture = null; // { samples, resolve, onProgress } while a photo is being taken
+  const PT_ENV = 1.45, PT_MAX_SAMPLES = 320; // stop refining after this many, to spare the fans
+  let pt = null, ptLoading = false, ptActive = false, ptBuilding = false, ptPose = "", stillFor = 0;
+  const prevCam = new Matrix4(), prevProj = new Matrix4();
+  async function loadPathTracer() {
+    ptLoading = true;
+    try {
+      const { WebGLPathTracer, ParallelMeshBVHWorker } = await import("../vendor/pathtracer.min.js");
+      pt = new WebGLPathTracer(renderer);
+      try { pt.setBVHWorker(new ParallelMeshBVHWorker()); } catch {}
+      pt.tiles.set(2, 2);
+      pt.bounces = 6;
+      pt.transmissiveBounces = 4;
+      pt.filterGlossyFactor = 0.5;
+      pt.minSamples = 3;
+      pt.renderDelay = 0;
+      pt.fadeDuration = 700;
+      pt.renderScale = Math.min(1, 1.5 / renderer.getPixelRatio());
+      // draw the normal picture first (for the floor shadows), then the ray traced robot over it
+      pt.renderToCanvasCallback = (target, r, quad) => {
+        r.render(scene, camera);
+        const ac = r.autoClear; r.autoClear = false;
+        quad.material.blending = NormalBlending;
+        quad.render(r);
+        r.autoClear = ac;
+      };
+    } catch (err) { console.warn("Path tracer unavailable", err); Q = { ...Q, pathTrace: false }; }
+  }
+  function poseKey() {
+    const r = (x) => Math.round(x * 1000);
+    return [r(pivot.rotation.y), r(state.explode), r(state.driveOut), state.focus, r(clock * (Math.max(state.swing, state.focus === "turret" ? 1 : 0) > 0.001 ? 1 : 0)),
+      ...flywheels.map((f) => r(f.rotation.x)), ...intakeWheels.map((f) => r(f.rotation.x)), r(model.root.scale.x)].join(",");
+  }
+  async function beginPathTrace() {
+    const keyNow = poseKey();
+    if (keyNow !== ptPose) {
+      ptBuilding = true;
+      const hidden = [contact, shadowPlane, ...plateBacks.filter((b) => !b.visible)].filter(Boolean);
+      const was = hidden.map((o) => o.visible);
+      contact.visible = false; if (shadowPlane) shadowPlane.visible = false;
+      // the path tracer has no fill light, so it gets a brighter studio to match the normal look
+      const envNormal = scene.environmentIntensity; scene.environmentIntensity = PT_ENV;
+      try { await pt.setSceneAsync(scene, camera); } catch (err) { console.warn(err); Q = { ...Q, pathTrace: false }; }
+      scene.environmentIntensity = envNormal;
+      contact.visible = was[0]; if (shadowPlane) shadowPlane.visible = was[1];
+      ptBuilding = false;
+      if (poseKey() !== keyNow) return; // it moved while we were building
+      ptPose = keyNow;
+    } else {
+      pt.updateCamera();
+    }
+    pt.reset();
+    ptActive = true;
+    lastSampleShown = -1;
+    canvas.dispatchEvent(new CustomEvent("robot-pt", { detail: { on: true, samples: 0 } }));
+  }
+  function endPathTrace() {
+    if (!ptActive) return;
+    ptActive = false;
+    canvas.dispatchEvent(new CustomEvent("robot-pt", { detail: { on: false } }));
+  }
+  function cameraMoved() {
+    const a = camera.matrixWorld.elements, b = prevCam.elements, c = camera.projectionMatrix.elements, d = prevProj.elements;
+    let diff = 0;
+    for (let i = 0; i < 16; i++) diff += Math.abs(a[i] - b[i]) + Math.abs(c[i] - d[i]);
+    prevCam.copy(camera.matrixWorld); prevProj.copy(camera.projectionMatrix);
+    return diff > 1e-5;
+  }
+  function settling() {
+    for (const key of ["explode", "rotY", "tilt", "dist", "shift", "shiftY", "driveOut", "swing", "roll2", "mix", "fov", "roll"]) if (Math.abs(target[key] - state[key]) > 0.002) return true;
+    return state.camPos.distanceTo(target.camPos) > 0.002 || state.look.distanceTo(target.look) > 0.002 || reveal < 1 || fading;
+  }
+
+  // Step down a level if this device can't keep up.
+  const watch = frameWatch(() => {
+    if (Q.name === "low" || Q.forced) return false;
+    const next = TIERS[lower(Q.name)];
+    Q = { ...Q, ...next };
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
+    if (!Q.shadows && renderer.shadowMap.enabled) setShadows(false);
+    endPathTrace();
+    canvas.dataset.quality = Q.name;
+    canvas.dispatchEvent(new CustomEvent("robot-quality", { detail: { name: Q.name, stepped: true } }));
+    resize();
+    return Q.name !== "low";
+  });
+
+  let fixedSize = null; // set by setRenderSize, for photos at an exact resolution
   function resize() {
     const r = canvas.getBoundingClientRect();
     w = Math.max(1, r.width); h = Math.max(1, r.height);
+    if (fixedSize) {
+      renderer.setPixelRatio(1);
+      renderer.setSize(fixedSize.w, fixedSize.h, false);
+      camera.aspect = fixedSize.w / fixedSize.h;
+      camera.updateProjectionMatrix();
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -361,13 +654,15 @@ export function createRobot(canvas, { onFrame } = {}) {
 
   function apply(dt) {
     const k = 1 - Math.pow(0.0015, dt); // frame-rate independent smoothing
-    for (const key of ["explode", "rotY", "tilt", "dist", "shift", "shiftY", "driveOut"]) state[key] += (target[key] - state[key]) * k;
+    for (const key of ["explode", "rotY", "tilt", "dist", "shift", "shiftY", "driveOut", "swing", "roll2"]) state[key] += (target[key] - state[key]) * k;
     // the camera moves on a heavier, slower spring so shots feel filmed
     const kc = 1 - Math.pow(0.03, dt);
     for (const key of ["mix", "fov", "roll"]) state[key] += (target[key] - state[key]) * kc;
     state.camPos.lerp(target.camPos, kc); state.look.lerp(target.look, kc);
     const e = ease(MathUtils.clamp(state.explode, 0, 1));
 
+    fading = false;
+    const adt = state.hold ? 0 : dt; // animations pause while the path tracer works
     for (const [id, g] of Object.entries(model.groups)) {
       if (id === "drive" && g.children.length && g.children[0].userData.offset) {
         // driveOut slides just the front-right module out for its close-up
@@ -380,9 +675,11 @@ export function createRobot(canvas, { onFrame } = {}) {
       g.traverse((o) => {
         if (!o.isMesh || !o.material || o.material === undefined) return;
         const mat = o.material;
+        if (mat.userData.noFade) return; // a page's own special material (X-ray etc.)
         if (mat.userData.baseOpacity === undefined) { mat.userData.baseOpacity = mat.opacity; mat.userData.baseTransparent = mat.transparent; }
         const goal = lit < 0 ? 0.18 : mat.userData.baseOpacity;
         mat.opacity += (goal - mat.opacity) * k;
+        if (Math.abs(goal - mat.opacity) > 0.01) fading = true;
         mat.transparent = mat.opacity < 0.999 || mat.userData.baseTransparent;
         mat.depthWrite = mat.opacity > 0.5;
       });
@@ -390,9 +687,27 @@ export function createRobot(canvas, { onFrame } = {}) {
 
     // spin flywheel and wheels
     model.root.traverse((o) => {
-      if (o.userData.flywheel) o.rotation.x -= dt * 22 * state.spin;
+      if (o.userData.flywheel) o.rotation.x -= adt * 22 * state.spin;
     });
-    for (const f of flywheels) f.rotation.x -= dt * 14 * state.spin;
+    for (const f of flywheels) f.rotation.x -= adt * 14 * state.spin;
+    clock += adt;
+    for (const bk of plateBacks) bk.visible = e < 0.02;
+    // intake wheels spin and the turret swings when those parts are featured
+    const intakeOn = Math.max(state.roll2, state.focus === "intake" ? 1 : 0);
+    for (const iw of intakeWheels) iw.rotation.x += adt * 9 * intakeOn;
+    const swingOn = Math.max(state.swing, state.focus === "turret" ? 1 : 0);
+    if (turretCentre && swingOn > 0.001) {
+      const a = Math.sin(clock * 1.3) * 0.7 * swingOn;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      for (const id of ["turret", "shooter", "vision"]) {
+        const g = model.groups[id];
+        if (!g) continue;
+        const px = g.position.x - turretCentre.x, pz = g.position.z - turretCentre.z;
+        g.position.x = turretCentre.x + px * ca + pz * sa;
+        g.position.z = turretCentre.z - px * sa + pz * ca;
+        g.rotation.y += a;
+      }
+    }
 
     if (reveal < 1) { reveal = Math.min(1, reveal + dt * 1.6); const r = 1 - Math.pow(1 - reveal, 3); model.root.scale.setScalar(0.85 + 0.15 * r); model.root.position.y = (1 - r) * -0.15; }
     pivot.rotation.y = state.rotY;
@@ -434,7 +749,35 @@ export function createRobot(canvas, { onFrame } = {}) {
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     apply(dt);
-    renderer.render(scene, camera);
+    if (wearFrames.length) updateWear();
+    const moving = cameraMoved() | settling();
+    if (Q.pathTrace && model.groups && Object.keys(model.groups).length) {
+      if (moving) { stillFor = 0; state.hold = false; endPathTrace(); }
+      else {
+        stillFor += dt;
+        if (stillFor > 0.7) {
+          state.hold = true;
+          if (!pt && !ptLoading) loadPathTracer();
+          else if (pt && !ptActive && !ptBuilding) beginPathTrace();
+        }
+      }
+    }
+    if (ptActive && pt) {
+      pt.pausePathTracing = pt.samples >= (capture ? capture.samples : PT_MAX_SAMPLES);
+      pt.renderScale = capture ? 1 : Math.min(1, 1.5 / renderer.getPixelRatio());
+      pt.renderSample();
+      if ((pt.samples | 0) !== lastSampleShown) { lastSampleShown = pt.samples | 0; canvas.dispatchEvent(new CustomEvent("robot-pt", { detail: { on: true, samples: lastSampleShown } })); }
+    } else {
+      const t0 = performance.now();
+      renderer.render(scene, camera);
+      if (moving) watch(dt * 1000);
+      void t0;
+    }
+    if (capture) {
+      const ready = !Q.pathTrace ? !moving : (ptActive && pt && pt.samples >= capture.samples);
+      if (capture.onProgress) capture.onProgress(Q.pathTrace ? Math.min(1, (pt && ptActive ? pt.samples : 0) / capture.samples) : (ready ? 1 : 0));
+      if (ready) { const c = capture; capture = null; canvas.toBlob((b) => c.resolve(b), "image/png"); }
+    }
     if (onFrame) onFrame({ state, project, w, h });
     requestAnimationFrame(frame);
   }
@@ -445,5 +788,12 @@ export function createRobot(canvas, { onFrame } = {}) {
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   start();
 
-  return { target, state, start, stop, project, loaded, anchors: () => anchors, renderOnce: () => { apply(1); renderer.render(scene, camera); } };
+  // Photos: render at an exact size, wait for the picture to settle (and on ultra, for
+  // enough path tracer samples), then hand back a PNG with a transparent background.
+  function setRenderSize(width, height) { fixedSize = width ? { w: width, h: height } : null; resize(); }
+  function takePhoto({ samples = 400, onProgress } = {}) {
+    return new Promise((resolve) => { capture = { samples, resolve, onProgress }; start(); });
+  }
+
+  return { root: () => model.root, renderer, scene, setRenderSize, takePhoto, quality: () => ({ name: Q.name, forced: Q.forced, gpu: Q.auto.gpu, why: Q.auto.why, auto: Q.auto.tier }), target, state, start, stop, project, loaded, anchors: () => anchors, debug: () => ({ pt: pt ? { active: ptActive, building: ptBuilding, samples: pt.samples, compiling: pt.isCompiling, still: stillFor } : (ptLoading ? 'loading' : null), backs: plateBacks.map((b) => [b.position.toArray().map((x) => +x.toFixed(3)), b.geometry.parameters.width.toFixed(3), b.geometry.parameters.height.toFixed(3)]), turret: model.groups.turret?.rotation.y, intakeWheels: intakeWheels.length, intakeRot: intakeWheels[0]?.rotation.x, turretCentre, clock }), renderOnce: () => { apply(1); renderer.render(scene, camera); } };
 }

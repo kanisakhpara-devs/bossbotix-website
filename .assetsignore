@@ -1,0 +1,14 @@
+worker
+wrangler.jsonc
+tools
+node_modules
+README.md
+.git
+.gitignore
+.gitattributes
+.assetsignore
+export.gltf
+assets/models/README.md
+.dev.vars
+.dev.vars*
+.wrangler

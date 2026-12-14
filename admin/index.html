@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Website editor, BossBotix</title>
+<link rel="icon" href="/assets/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/admin/editor.css">
+<script defer src="/admin/editor.js"></script>
+</head>
+<body>
+
+<!-- 1. Log in -->
+<section id="login" class="screen login" hidden>
+  <form class="login-card" id="login-form">
+    <img src="/assets/img/lockup-dark.svg" alt="BossBotix" width="150" height="56">
+    <h1>Website editor</h1>
+    <p>Type your team password to write news for bossbotix.org.</p>
+    <label for="password">Password</label>
+    <div class="pw-row">
+      <input id="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+      <button type="button" class="link-btn" id="show-pw">Show</button>
+    </div>
+    <p class="error" id="login-error" role="alert"></p>
+    <button type="submit" class="primary big">Log in</button>
+    <a class="back" href="/">Back to the website</a>
+  </form>
+</section>
+
+<!-- Top bar for everything after log in -->
+<header class="bar" id="bar" hidden>
+  <a href="#home" class="bar-home" id="bar-home"><img src="/assets/img/mark.svg" alt="" width="24" height="28"> Website editor</a>
+  <div class="bar-right">
+    <span class="who" id="who"></span>
+    <button class="bar-btn" id="logout" type="button">Log out</button>
+  </div>
+</header>
+
+<!-- 2. Home -->
+<section id="home" class="screen home" hidden>
+  <div class="wrap">
+    <h1 id="hello">Hi</h1>
+    <div class="actions">
+      <button type="button" class="primary huge" id="new-post">
+        <span class="plus" aria-hidden="true">+</span> Write a news post
+      </button>
+      <button type="button" class="ghost huge" id="edit-pages" hidden>Edit other website pages</button>
+    </div>
+
+    <h2>Posts on the website</h2>
+    <p class="muted" id="posts-note">Newest first. Click Edit to fix a typo or change a photo.</p>
+    <ul class="post-list" id="post-list"><li class="muted">Loading posts…</li></ul>
+  </div>
+</section>
+
+<!-- 3. Write or edit a post -->
+<section id="compose" class="screen compose" hidden>
+  <div class="wrap narrow">
+    <button type="button" class="link-btn back-link" data-go="home">← Back to posts</button>
+    <h1 id="compose-title">Write a news post</h1>
+    <p class="muted draft-note" id="draft-note" hidden>We kept your unfinished post from last time. <button type="button" class="link-btn" id="discard-draft">Start over instead</button></p>
+
+    <ol class="steps">
+      <li>
+        <label for="f-title"><span class="step-n">1</span> Title</label>
+        <p class="help">A short headline, like "We won the Inspire Award".</p>
+        <input id="f-title" maxlength="140" placeholder="Type the title here">
+      </li>
+      <li>
+        <label for="f-date"><span class="step-n">2</span> Date</label>
+        <p class="help">When it happened. It's set to today already.</p>
+        <input id="f-date" type="date">
+      </li>
+      <li>
+        <span class="label"><span class="step-n">3</span> Photo <em>(optional)</em></span>
+        <p class="help">Drag a photo here, or click to choose one. Phone photos are fine.</p>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add a photo">
+          <img id="photo-preview" alt="" hidden>
+          <span id="drop-text">Click to add a photo</span>
+        </div>
+        <div class="photo-tools" id="photo-tools" hidden>
+          <label for="f-alt">What's in the photo?</label>
+          <input id="f-alt" maxlength="160" placeholder="For example: The team holding the trophy at the Mumbai qualifier">
+          <button type="button" class="link-btn danger" id="remove-photo">Remove photo</button>
+        </div>
+        <input type="file" id="photo-file" accept="image/*" hidden>
+      </li>
+      <li>
+        <span class="label" id="body-label"><span class="step-n">4</span> The post</span>
+        <p class="help">Write it like a message. Press Enter for a new paragraph.</p>
+        <div class="mini-bar" role="toolbar" aria-label="Formatting">
+          <button type="button" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b> Bold</button>
+          <button type="button" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i> Italic</button>
+          <button type="button" data-cmd="insertUnorderedList" title="Bulleted list">• List</button>
+          <button type="button" data-cmd="link" title="Turn the selected words into a link">Link</button>
+        </div>
+        <div class="body-box" id="f-body" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="body-label" data-placeholder="Start typing your post here…"></div>
+      </li>
+    </ol>
+
+    <p class="error" id="compose-error" role="alert"></p>
+    <div class="compose-actions">
+      <button type="button" class="ghost big" id="preview-btn">See how it will look</button>
+      <button type="button" class="primary big" id="publish">Publish post</button>
+    </div>
+    <p class="muted small" id="saved-note">Your writing is saved on this computer as you type, so you won't lose it.</p>
+  </div>
+</section>
+
+<!-- 4. Published -->
+<section id="done" class="screen done" hidden>
+  <div class="wrap narrow center">
+    <div class="tick" aria-hidden="true">✓</div>
+    <h1 id="done-title">Published</h1>
+    <p class="big-text">It will show up on the News page in about a minute.</p>
+    <div class="compose-actions center">
+      <a class="ghost big" href="/news" target="_blank" rel="noopener">Open the News page</a>
+      <button type="button" class="primary big" data-go="home">Back to posts</button>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Page editor (full access only) -->
+<section id="editor" class="screen editor" hidden>
+  <div class="ed-bar">
+    <div class="bar-left">
+      <button type="button" class="link-btn" data-go="home">← Home</button>
+      <label class="sr" for="page">Page</label>
+      <select id="page" title="Page to edit"></select>
+      <span class="status" id="status" role="status"></span>
+    </div>
+    <div class="bar-left">
+      <a class="ghost" id="view" href="/" target="_blank" rel="noopener">View page</a>
+      <button class="primary" id="save" type="button" disabled>Save and publish</button>
+    </div>
+  </div>
+  <div class="ribbon" role="toolbar" aria-label="Formatting">
+    <div class="group">
+      <button type="button" data-ecmd="undo" title="Undo (Ctrl+Z)">↶</button>
+      <button type="button" data-ecmd="redo" title="Redo (Ctrl+Y)">↷</button>
+    </div>
+    <div class="group">
+      <label class="sr" for="block">Style</label>
+      <select id="block" title="Text style">
+        <option value="p">Normal text</option>
+        <option value="h1">Big title</option>
+        <option value="h2">Heading</option>
+        <option value="h3">Subheading</option>
+      </select>
+    </div>
+    <div class="group">
+      <button type="button" data-ecmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+      <button type="button" data-ecmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+      <button type="button" data-ecmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+      <button type="button" data-ecmd="removeFormat" title="Clear formatting">Clear</button>
+    </div>
+    <div class="group">
+      <button type="button" data-ecmd="insertUnorderedList" title="Bulleted list">• List</button>
+      <button type="button" data-ecmd="insertOrderedList" title="Numbered list">1. List</button>
+    </div>
+    <div class="group">
+      <button type="button" data-ecmd="link" title="Add or change a link (Ctrl+K)">Link</button>
+      <button type="button" data-ecmd="unlink" title="Remove link">Unlink</button>
+      <button type="button" data-ecmd="image" title="Insert or replace an image">Image</button>
+      <input type="file" id="image-file" accept="image/*" hidden>
+    </div>
+    <p class="hint">Click any text to edit it. Click a photo, then Image, to replace it. Ctrl+S saves.</p>
+  </div>
+  <div class="paper-wrap"><iframe id="doc" title="Page being edited"></iframe></div>
+</section>
+
+<!-- Pop-up used for confirmations, links and the preview -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h2 id="modal-title"></h2>
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button type="button" class="ghost big" id="modal-no">Cancel</button>
+      <button type="button" class="primary big" id="modal-yes">OK</button>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

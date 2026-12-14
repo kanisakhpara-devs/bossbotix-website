@@ -1,0 +1,31 @@
+/* Shared look for the feature test pages. Uses the site's fonts and palette. */
+@import url("../assets/css/style.css");
+
+body.ft { margin: 0; background: var(--tile); color: var(--steel); font-family: var(--sans); min-height: 100vh; }
+.ft-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px var(--pad); background: var(--steel); color: #fff; }
+.ft-bar a { color: #fff; text-decoration: none; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+.ft-bar .tag { font: 600 13px var(--sans); background: var(--tape); color: var(--steel); padding: 3px 9px; border-radius: 3px; }
+.ft-wrap { width: min(var(--max), 100% - 2 * var(--pad)); margin: 0 auto; padding: 36px 0 80px; }
+.ft h1 { font: 800 clamp(40px, 6vw, 72px)/0.95 var(--cond); margin: 0 0 12px; }
+.ft .lede { font-size: 19px; color: var(--steel-soft); max-width: 62ch; margin: 0 0 28px; }
+
+.panel { background: var(--paper); border-radius: 6px; padding: 22px; display: grid; gap: 18px; align-content: start; }
+.panel h2 { font: 800 24px/1 var(--cond); margin: 0; }
+.field { display: grid; gap: 8px; }
+.field > span { font-weight: 600; font-size: 15px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 600 14px var(--sans); border: 2px solid var(--steel); background: var(--paper); color: var(--steel); border-radius: 999px; padding: 7px 13px; cursor: pointer; min-height: 40px; }
+.chip[aria-pressed="true"] { background: var(--steel); color: #fff; }
+.chip:focus-visible, .btn:focus-visible { outline: 3px solid var(--plate); outline-offset: 2px; }
+.btn { font: 600 17px var(--sans); border: 0; border-radius: 8px; padding: 14px 22px; cursor: pointer; background: var(--steel); color: #fff; min-height: 52px; }
+.btn:hover:not(:disabled) { background: var(--plate); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.ghost { background: transparent; color: var(--steel); border: 2px solid var(--steel); }
+.btn.yellow { background: var(--tape); color: var(--steel); clip-path: none; }
+[hidden] { display: none !important; }
+input[type="range"] { accent-color: var(--plate); width: 100%; }
+.muted { color: var(--steel-soft); }
+.small { font-size: 14px; }
+.progress { height: 8px; background: var(--tile); border-radius: 99px; overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: var(--plate); transition: width 0.2s; }
+@media (prefers-reduced-motion: reduce) { .progress i { transition: none; } }

@@ -20,7 +20,7 @@ import { addWear, WEAR_KIND } from "./wear.js";
 // Phones get a lighter copy (fasteners removed, fewer triangles).
 const PHONE = matchMedia("(pointer: coarse)").matches || innerWidth < 820;
 // Bump MODEL_VERSION whenever you replace the .glb files, so browsers fetch the new ones.
-const MODEL_VERSION = "7";
+const MODEL_VERSION = "8";
 // (window.BBX_MODELS can point somewhere else, used only by private test previews)
 const modelURL = (light) => (window.BBX_MODELS ? window.BBX_MODELS[light ? "light" : "full"] : (light ? "assets/models/apotheosis-phone.glb" : "assets/models/apotheosis.glb") + "?v=" + MODEL_VERSION);
 
@@ -250,7 +250,9 @@ async function tryLoadGLB(url, onProgress) {
 export const COLOURS = {
   silver:      { c: 0xa3a9b0, metal: 0.9,  rough: 0.32 },  // plates, decks, channel, intake frame
   darkgrey:    { c: 0x4a4f56, metal: 0.55, rough: 0.48 },  // shooter frame and hood
-  roller:      { c: 0x4a4f56, metal: 0.1,  rough: 0.85 },  // Swyft wheel rollers
+  roller:      { c: 0x17191c, metal: 0,    rough: 0.45 },  // vector wheel rollers: smooth black plastic
+  wheelhub:    { c: 0xf2c200, metal: 0,    rough: 0.5 },   // vector wheel body: yellow plastic
+  digits:      { c: 0xf4f5f6, metal: 0,    rough: 0.5 },   // the raised 33829 on the number plates
   drivebody:   { c: 0x16181b, metal: 0.35, rough: 0.55 },  // Swyft module bodies
   ringgear:    { c: 0x16181b, metal: 0.35, rough: 0.5 },   // turret ring gear
   bearing:     { c: 0x4a4f56, metal: 0.6,  rough: 0.4 },   // 6 in turret bearing
@@ -461,8 +463,7 @@ export function createRobot(canvas, { onFrame, pathTrace = true } = {}) {
       }
       for (const [k, b] of Object.entries(sides)) {
         const s = Number(k), size = b.getSize(new Vector3()), c = b.getCenter(new Vector3());
-        if (size.z < 0.05) continue;
-        // white 33829 decal on the outside face of the plate
+        if (size.z < 0.05 || true) continue; // the CAD has real raised digits now (category "digits"), so no decal
         const back = new Mesh(new PlaneGeometry(size.z * 0.92, size.y * 0.7), new MeshBasicMaterial({ map: plateTexture(), transparent: true, depthWrite: false }));
         back.rotation.y = s * Math.PI / 2;
         back.position.set(s > 0 ? b.max.x + 0.004 : b.min.x - 0.004, c.y, c.z);

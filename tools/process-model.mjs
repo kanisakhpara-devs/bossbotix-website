@@ -1,12 +1,4 @@
 // Turn the Onshape export into web models with named, explodable part groups.
-// Setup once:  npm i @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions draco3dgltf meshoptimizer
-// Run:         node tools/process-model.mjs export.gltf assets/models/apotheosis.glb assets/models/apotheosis-phone.glb
-// Groups parts for the explode, tags each part with a colour category
-// (materials named cat:silver, cat:roller ...), removes fasteners and
-// simplifies for phones, and keeps the desktop copy under Cloudflare's 25 MiB limit.
-// Then raise MODEL_VERSION in assets/js/robot3d.js.
-
-// Turn the Onshape export into web models with named, explodable part groups.
 // usage: node process.mjs in.gltf out-desktop.glb out-phone.glb
 import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
@@ -69,7 +61,10 @@ async function build(out, phone) {
     if (/6inchbearing/i.test(nm)) return ['turret', 'bearing'];
     if (/spur gear \(84/i.test(nm)) return ['turret', 'ringgear'];
     if (y < 4 && maxs < 4.5 && nearWheel(p.c)) {
-      if (/tread/i.test(nm)) return ['drive', 'roller'];
+      // vector wheels: yellow plastic hub, smooth black plastic rollers
+      const wd = Math.min(...wheels.map((w) => Math.hypot(p.c[0] - w[0], p.c[1] - w[1], p.c[2] - w[2])));
+      if (/^component1/i.test(nm)) return ['drive', 'wheelhub'];
+      if (/tread|^inner/i.test(nm) || (wd > 1.2 && wd < 1.5 && maxs > 1.2 && maxs < 1.45)) return ['drive', 'roller'];
       if (FASTENER.test(nm) && maxs < 1) return ['drive', 'fastener'];
       return ['drive', 'drivebody'];
     }
@@ -84,6 +79,10 @@ async function build(out, phone) {
     if (z < -6.5 && y > 8.8 && y < 9.8 && p.s[0] > 5 && p.s[1] < 0.4) { if (DEBUG) console.log('greek', nm, p.c.map(v=>v.toFixed(1))); return ['intake', 'greekplate']; }
     if (/^part \d+$/i.test(nm) && z < -6.5 && y > 7.5 && y < 8.8 && p.s[0] > 5) { if (DEBUG) console.log('holder', nm, p.c.map(v=>v.toFixed(1)), group); return ['intake', 'black']; }
     if (/^plate 2mm/i.test(nm)) return [group, 'polycarb'];
+    // the raised "33829" digits on each number plate (five thin parts)
+    if (/^part \d+$/i.test(nm) && Math.abs(x) > 5.95 && p.s[0] < 0.1 && p.s[1] > 1.4 && p.s[1] < 2.1 && p.s[2] > 0.8 && p.s[2] < 1.4) { if (DEBUG) console.log('digit', nm, p.c.map(v=>v.toFixed(2))); return [group, 'digits']; }
+    // intake guide ramp: the two long sloped rails along the middle of the floor
+    if (/^part \d+$/i.test(nm) && Math.abs(x) < 2.5 && y < 2.5 && p.s[2] > 6.5 && p.s[2] < 8.5 && p.s[1] > 1.8 && p.s[1] < 2.6) { if (DEBUG) console.log('ramp', nm, p.c.map(v=>v.toFixed(2))); return [group, 'black']; }
     if (/compliant/i.test(nm)) cat = 'intakewheel';
     else if (/gearbox/i.test(nm) && /5203|gearbox/i.test(nm)) cat = 'gobilda';
     else if (/motor|5203|ultraplanetary|case top|^case$|servo case/i.test(nm)) cat = 'black';
@@ -107,7 +106,7 @@ async function build(out, phone) {
     if (!catMats.has(key)) {
       // a unique placeholder colour per category stops dedup() from merging
       // categories that share a CAD colour; the site repaints by name anyway
-      const CATS = ['silver','darkgrey','roller','drivebody','ringgear','bearing','gear','shaft','fastener','black','gobilda','hub','intakewheel','flywheel','battery','numberplate','greekplate','polycarb'];
+      const CATS = ['silver','darkgrey','roller','wheelhub','digits','drivebody','ringgear','bearing','gear','shaft','fastener','black','gobilda','hub','intakewheel','flywheel','battery','numberplate','greekplate','polycarb'];
       const base = cat === 'vision' && orig ? orig.getBaseColorFactor() : [(CATS.indexOf(cat) + 1) / 40, 0.123, 0.456, 1];
       const m = doc.createMaterial(`cat:${cat}`).setBaseColorFactor(base);
       catMats.set(key, m);

@@ -1,5 +1,3 @@
-// Bake the part colours into a Draco copy of the phone model for phone AR viewers.
-// Run: node tools/bake-ar.mjs assets/models/apotheosis-phone.glb featuretest/ar/apotheosis-ar.glb
 // Bake the site's part colours into a copy of the phone model, for AR viewers
 // (Android Scene Viewer, iPhone Quick Look) that can't run the site's code.
 import { NodeIO } from "@gltf-transform/core";
@@ -9,7 +7,7 @@ import { MeshoptDecoder } from "meshoptimizer";
 import draco3d from "draco3dgltf";
 const [, , input, output] = process.argv;
 const C = {
-  silver: [0xa3a9b0, 0.9, 0.32], darkgrey: [0x4a4f56, 0.55, 0.48], roller: [0x4a4f56, 0.1, 0.85], drivebody: [0x16181b, 0.35, 0.55],
+  silver: [0xa3a9b0, 0.9, 0.32], darkgrey: [0x4a4f56, 0.55, 0.48], roller: [0x17191c, 0, 0.45], wheelhub: [0xf2c200, 0, 0.5], digits: [0xf4f5f6, 0, 0.5], drivebody: [0x16181b, 0.35, 0.55],
   ringgear: [0x16181b, 0.35, 0.5], bearing: [0x4a4f56, 0.6, 0.4], gear: [0x4a4f56, 0.5, 0.45], shaft: [0xd9dcdf, 0.95, 0.22],
   fastener: [0xd9dcdf, 0.95, 0.25], black: [0x141619, 0.3, 0.5], gobilda: [0xf5c400, 0.2, 0.45], hub: [0x3a3e44, 0.2, 0.6],
   intakewheel: [0x45d14e, 0, 0.7], flywheel: [0x45d14e, 0.1, 0.55], battery: [0x141619, 0.2, 0.6], greekplate: [0xb8e2f4, 0.15, 0.4],

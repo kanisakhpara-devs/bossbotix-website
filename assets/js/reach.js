@@ -11,7 +11,7 @@ export const project = (lat, lon) => ({ x: (lon + 180) / 360 * W, y: (LAT0 - Mat
 const unproject = (x, y) => ({ lat: LAT0 - y / H * (LAT0 - LAT1), lon: x / W * 360 - 180 });
 const NS = "http://www.w3.org/2000/svg";
 const PIN = "M0 0C-1.6-5.2-9-9.8-9-17a9 9 0 1 1 18 0c0 7.2-7.4 11.8-9 17z";
-const MAXK = 1500, MERGE = 30; // merge pins closer than this many pixels
+const MAX_ZOOM = 1500, MERGE = 30; // merge pins closer than this many pixels
 
 // fetch JSON, retrying a few times if the network hiccups
 export function getJSON(url, tries = 4) {
@@ -22,6 +22,9 @@ export function getJSON(url, tries = 4) {
 // box: the .rm-map element (an <svg> with .rm-land-g and .rm-pins inside, plus .rm-controls and .rm-hint)
 // options: pins, onSelect(pin | null, list?), draggable(pin) => bool, onDrag(pin, lat, lon)
 export function createMap(box, opts = {}) {
+  // the editor zooms right in to place pins exactly; the public map stops around
+  // state level, where the simple land shapes still look like a map
+  const MAXK = opts.maxZoom || MAX_ZOOM;
   const svg = box.querySelector("svg");
   const landG = svg.querySelector(".rm-land-g");
   const pinG = svg.querySelector(".rm-pins");
@@ -242,7 +245,7 @@ export function createMap(box, opts = {}) {
     select: (id) => select(id, true),
     zoomTo,
     // centre on one place, closer than the current view
-    focus(lat, lon, k = 120) { const p = project(lat, lon); const kk = Math.max(view.k, k); go({ k: kk, x: cw / 2 - p.x * base * kk, y: ch / 2 + 20 - p.y * base * kk }); },
+    focus(lat, lon, k = 120) { const p = project(lat, lon); const kk = Math.min(MAXK, Math.max(view.k, k)); go({ k: kk, x: cw / 2 - p.x * base * kk, y: ch / 2 + 20 - p.y * base * kk }); },
     world: () => go(worldView()),
     redraw: draw,
   };
@@ -258,6 +261,7 @@ if (root) {
   const card = (p) => `<div class="rm-item"><span class="rm-chip k-${p.k}" aria-hidden="true"></span><div><h3>${esc(p.name)}</h3>` +
     `<p>${esc(KINDS[p.k])}${p.place ? ", " + esc(p.place) : ""}${p.date ? `<br><span class="muted">${esc(p.date)}</span>` : ""}</p></div></div>`;
   const map = createMap(root.querySelector(".rm-map"), {
+    maxZoom: 40,
     onSelect(pin, list) { panel.innerHTML = pin ? card(pin) : (list || []).map(card).join(""); },
   });
   getJSON(root.dataset.pins).then((list) => map.setPins(list.filter((p) => KINDS[p.k] && isFinite(p.lat) && isFinite(p.lon))))

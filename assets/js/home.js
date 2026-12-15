@@ -47,13 +47,25 @@ function init() {
   const robot = createRobot(canvas, {
     onFrame({ state, project, w }) {
       const vis = Math.max(0, Math.min(1, (state.explode - 0.55) / 0.35));
-      items.forEach((it, i) => {
+      // work out where every label wants to go first
+      const placed = items.map((it, i) => {
         const pt = vis > 0.01 ? project(it.id) : null;
-        if (!pt) { it.el.style.opacity = 0; it.path.style.opacity = 0; it.dot.style.opacity = 0; return; }
+        if (!pt) return null;
         const right = pt.x > w * 0.5;
         const dx = (right ? 1 : -1) * (wide() ? 110 : 40);
         const dy = -36 - (i % 3) * 14;
-        const lx = pt.x + dx, ly = pt.y + dy;
+        return { it, i, pt, right, lx: pt.x + dx, ly: pt.y + dy };
+      });
+      // then push apart labels on the same side so no two tapes overlap
+      const GAP = 34;
+      for (const side of [true, false]) {
+        const col = placed.filter((p) => p && p.right === side).sort((a, b) => a.ly - b.ly);
+        for (let k = 1; k < col.length; k++) if (col[k].ly - col[k - 1].ly < GAP) col[k].ly = col[k - 1].ly + GAP;
+      }
+      placed.forEach((p, i) => {
+        const it = items[i];
+        if (!p) { it.el.style.opacity = 0; it.path.style.opacity = 0; it.dot.style.opacity = 0; return; }
+        const { pt, right, lx, ly } = p;
         const elW = it.el.offsetWidth;
         const x0 = Math.max(10, Math.min(w - elW - 10, right ? lx : lx - elW));
         it.el.style.transform = `translate(${x0}px, ${ly - 18}px)`;

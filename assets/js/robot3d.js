@@ -509,7 +509,6 @@ export function createRobot(canvas, { onFrame } = {}) {
     Q = { ...Q, ...next };
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
     if (!Q.shadows && renderer.shadowMap.enabled) setShadows(false);
-    endPathTrace();
     canvas.dataset.quality = Q.name;
     canvas.dispatchEvent(new CustomEvent("robot-quality", { detail: { name: Q.name, stepped: true } }));
     resize();
@@ -566,7 +565,9 @@ export function createRobot(canvas, { onFrame } = {}) {
         mat.opacity += (goal - mat.opacity) * k;
         if (Math.abs(goal - mat.opacity) > 0.01) fading = true;
         mat.transparent = mat.opacity < 0.999 || mat.userData.baseTransparent;
-        mat.depthWrite = mat.opacity > 0.5;
+        // faded parts keep writing depth, so only their front surface shows; otherwise
+        // stacked inner faces (shooter, hubs) add up and look nearly solid
+        mat.depthWrite = mat.opacity > 0.5 || lit < 0;
       });
     }
 

@@ -32,7 +32,7 @@ if (canvas) {
     const n = Math.round(slider.value / 10);
     if (n !== lastNotch) { lastNotch = n; window.BBX?.sound?.notch(); }
     t.explode = slider.value / 100;
-    t.dist = 7.2 + t.explode * 2.4;
+    t.dist = 7.2 + t.explode * 3.4; // zoom out enough that the exploded parts stay clear of the controls
   });
 
   // drag / swipe to rotate
@@ -81,7 +81,7 @@ if (canvas) {
       robot.state.focus = on ? null : p.id;
       list.querySelectorAll(".part-btn").forEach((x) => x.setAttribute("aria-pressed", "false"));
       b.setAttribute("aria-pressed", String(!on));
-      if (!on && t.explode < 0.5) { t.explode = 0.8; slider.value = 80; t.dist = 9.1; window.BBX?.sound?.clunk(); }
+      if (!on && t.explode < 0.5) { t.explode = 0.8; slider.value = 80; t.dist = 7.2 + 0.8 * 3.4; window.BBX?.sound?.clunk(); }
       window.BBX?.sound?.focus();
     });
     b.setAttribute("aria-pressed", "false");

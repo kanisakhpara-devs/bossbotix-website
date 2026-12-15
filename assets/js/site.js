@@ -1,9 +1,8 @@
 // BossBotix site-wide behaviour: smooth scroll, reveals, kinetic headlines,
-// custom cursor, boot intro, page transitions, sound, and live FTCScout stats.
+// page transitions and live FTCScout stats.
 (function () {
   "use strict";
 
-  const root = document.documentElement;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const finePointer = matchMedia("(hover: hover) and (pointer: fine)").matches;
   const BBX = (window.BBX = window.BBX || {});
@@ -16,18 +15,11 @@
 
   gsap.registerPlugin(ScrollTrigger);
 
-  /* ---------- Sound (off by default; see sound.js) ---------- */
-  const noop = () => {};
-  const sound = (BBX.sound = window.createBBXSound
-    ? window.createBBXSound({ store, button: document.querySelector("[data-sound-toggle]") })
-    : { hover: noop, click: noop, tick: noop, notch: noop, focus: noop, lens: noop, clunk: noop, boot: noop, whoosh: noop, scroll: noop });
-
   /* ---------- Smooth scroll ---------- */
   let lenis = null;
   if (!reduced) {
     lenis = BBX.lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9, smoothWheel: true });
     lenis.on("scroll", ScrollTrigger.update);
-    lenis.on("scroll", (e) => sound.scroll(e.progress || 0, e.velocity || 0));
     gsap.ticker.add((t) => lenis.raf(t * 1000));
     gsap.ticker.lagSmoothing(0);
   }
@@ -60,7 +52,7 @@
     const chars = split(el);
     gsap.set(chars, { yPercent: 115, rotate: 6 });
     el._play = () => gsap.to(chars, { yPercent: 0, rotate: 0, duration: 1.1, ease: "expo.out", stagger: 0.022 });
-    if (el.hasAttribute("data-split-now")) return; // played after boot
+    if (el.hasAttribute("data-split-now")) return; // played as soon as the page loads, below
     ScrollTrigger.create({ trigger: el, start: "top 88%", once: true, onEnter: el._play });
   });
 
@@ -94,41 +86,8 @@
     });
   }
 
-  /* ---------- Custom cursor ---------- */
+  /* ---------- Magnetic buttons (mouse only) ---------- */
   if (finePointer && !reduced) {
-    root.classList.add("has-cursor");
-    const ring = Object.assign(document.createElement("div"), { className: "cursor" });
-    const dot = Object.assign(document.createElement("div"), { className: "cursor-dot" });
-    const label = Object.assign(document.createElement("div"), { className: "cursor-label" });
-    document.body.append(ring, dot, label);
-    const rx = gsap.quickTo(ring, "x", { duration: 0.45, ease: "power3" });
-    const ry = gsap.quickTo(ring, "y", { duration: 0.45, ease: "power3" });
-    const lx = gsap.quickTo(label, "x", { duration: 0.45, ease: "power3" });
-    const ly = gsap.quickTo(label, "y", { duration: 0.45, ease: "power3" });
-    gsap.set([ring, dot], { opacity: 0 });
-    let seen = false;
-    addEventListener("pointermove", (e) => {
-      if (!seen) { seen = true; gsap.to([ring, dot], { opacity: 1, duration: 0.3 }); gsap.set(ring, { x: e.clientX, y: e.clientY }); }
-      gsap.set(dot, { x: e.clientX, y: e.clientY });
-      rx(e.clientX); ry(e.clientY); lx(e.clientX); ly(e.clientY);
-    });
-    const hoverables = "a, button, [data-cursor], input[type=range]";
-    document.addEventListener("pointerover", (e) => {
-      const t = e.target.closest(hoverables);
-      if (!t) return;
-      ring.classList.add("hover");
-      label.innerHTML = t.dataset.cursor ? `<span class="tape">${t.dataset.cursor}</span>` : "";
-      label.style.opacity = t.dataset.cursor ? 1 : 0;
-      sound.hover();
-    });
-    document.addEventListener("pointerout", (e) => {
-      const t = e.target.closest(hoverables);
-      if (!t || (e.relatedTarget && t.contains(e.relatedTarget))) return;
-      ring.classList.remove("hover"); label.style.opacity = 0;
-    });
-    document.addEventListener("pointerleave", () => gsap.to([ring, dot], { opacity: 0 }));
-    document.addEventListener("pointerenter", () => gsap.to([ring, dot], { opacity: 1 }));
-
     // Magnetic buttons
     document.querySelectorAll(".magnetic").forEach((el) => {
       const mx = gsap.quickTo(el, "x", { duration: 0.6, ease: "elastic.out(1, 0.4)" });
@@ -157,7 +116,6 @@
     const url = new URL(a.href, location.href);
     if (url.origin !== location.origin || a.target === "_blank" || a.hasAttribute("download")) return;
     if (url.pathname === location.pathname && url.hash) return;
-    sound.whoosh();
     if (nativeVT || reduced) return; // the browser animates it, or motion is off
     e.preventDefault();
     gsap.set(wipe, { transformOrigin: "bottom" });
@@ -168,45 +126,8 @@
   });
   addEventListener("pageshow", (e) => { if (e.persisted) gsap.set(wipe, { scaleY: 0 }); });
 
-  /* ---------- Boot intro (first visit per browser session) ---------- */
-  function playHero() {
-    heads.filter((h) => h.hasAttribute("data-split-now")).forEach((h) => h._play && h._play());
-  }
-  if (root.classList.contains("booting")) {
-    store.sset("bbx-booted", "1");
-    const boot = document.createElement("div");
-    boot.className = "boot";
-    boot.setAttribute("aria-hidden", "true");
-    boot.innerHTML = `<div class="boot-inner"><span class="plate">33829</span><div class="boot-log"></div><div class="boot-bar"><i></i></div></div>`;
-    document.body.appendChild(boot);
-    const log = boot.querySelector(".boot-log");
-    const lines = ["Battery connected", "Control Hub online", "Limelight sees the AprilTags", "Flywheel spinning up", "Ready to drive"];
-    // Timers, not the GSAP ticker, so a slow first frame can't skip the intro.
-    const bar = boot.querySelector(".boot-bar i");
-    const step = 260, total = lines.length * step;
-    const timers = [];
-    let done = false;
-    bar.style.transition = `width ${total}ms cubic-bezier(0.45, 0, 0.55, 1)`;
-    requestAnimationFrame(() => requestAnimationFrame(() => (bar.style.width = "100%")));
-    lines.forEach((l, i) => timers.push(setTimeout(() => {
-      log.insertAdjacentHTML("beforeend", `<div>${l} <span class="ok">ok</span></div>`);
-      sound.tick();
-    }, i * step)));
-    function finish() {
-      if (done) return;
-      done = true;
-      timers.forEach(clearTimeout);
-      root.classList.remove("booting");
-      gsap.to(boot, { yPercent: -100, duration: 0.9, ease: "expo.inOut", onComplete: () => boot.remove() });
-      sound.boot();
-      setTimeout(playHero, 250);
-      ScrollTrigger.refresh();
-    }
-    timers.push(setTimeout(finish, total + 350));
-    boot.addEventListener("click", finish);
-  } else {
-    playHero();
-  }
+  /* ---------- Hero headline ---------- */
+  heads.filter((h) => h.hasAttribute("data-split-now")).forEach((h) => h._play && h._play());
 
   /* ---------- Live FTC stats from FTCScout ---------- */
   const TEAM = 33829;

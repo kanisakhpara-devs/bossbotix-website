@@ -130,7 +130,7 @@ function init() {
     return out.copy(a).add(v);
   }
 
-  let shownCard = null, apart = false;
+  let shownCard = null;
   function showCard(id, side) {
     if (id === shownCard) return;
     shownCard = id;
@@ -142,7 +142,6 @@ function init() {
       cardDesc.textContent = part.desc;
       gsap.to(card, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" });
     } });
-    if (id === "vision") window.BBX?.sound?.lens(); else window.BBX?.sound?.focus();
   }
 
   const seg = (p, a, b) => Math.max(0, Math.min(1, (p - a) / (b - a)));
@@ -156,9 +155,6 @@ function init() {
     const mixA = A.mix ?? 0, mixB = B.mix ?? 0;
     t.mix = mixA + (mixB - mixA) * f;
     t.explode = (A.explode ?? 0) + ((B.explode ?? 0) - (A.explode ?? 0)) * f;
-    // a heavy clunk when the robot comes apart, a lighter one when it snaps back together
-    if (t.explode > 0.4 && !apart) { apart = true; window.BBX?.sound?.clunk(false); }
-    else if (t.explode < 0.2 && apart) { apart = false; window.BBX?.sound?.clunk(true); }
     t.driveOut = (A.driveOut ?? 0) + ((B.driveOut ?? 0) - (A.driveOut ?? 0)) * f;
     t.swing = (A.swing ?? 0) + ((B.swing ?? 0) - (A.swing ?? 0)) * f;
     t.roll2 = (A.spin ?? 0) + ((B.spin ?? 0) - (A.spin ?? 0)) * f;

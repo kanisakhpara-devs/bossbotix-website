@@ -15,15 +15,13 @@ Team website for BossBotix, FTC #33829. Plain HTML, CSS and JavaScript with no b
 | `wrangler.jsonc` | Cloudflare settings: serve the folder, run the worker only for `/admin/api/*` |
 | `.assetsignore` | Files Cloudflare must never serve (worker code, settings, tools, secrets) |
 | `assets/css/style.css` | All styling. The palette is at the top under `:root` |
-| `assets/js/site.js` | Smooth scroll, reveals, headlines, cursor, boot intro, page transitions, live FTCScout stats |
-| `assets/js/sound.js` | Sound effects and the background music |
+| `assets/js/site.js` | Smooth scroll, reveals, headlines, page transitions, live FTCScout stats |
 | `assets/js/robot3d.js` | The 3D robot: parts list, `COLOURS`, alliance plates, explode directions, shadows |
 | `assets/js/quality.js` | Picks low / medium / high / ultra graphics for each visitor's device |
 | `assets/js/wear.js` | The surface wear shader (brushed aluminium, powder coat, scratches) for high and ultra |
 | `assets/js/home.js` | The home page film: the `KEYS` shot list |
 | `assets/js/viewer.js` | Robot page viewer controls |
-| `assets/audio/` | Sound effects (Kenney, CC0) |
-| `assets/vendor/` | three.js, GSAP, Lenis, and Tone.js, stored locally so the site never depends on a CDN |
+| `assets/vendor/` | three.js, GSAP and Lenis, stored locally so the site never depends on a CDN |
 | `assets/fonts/` | Barlow, Barlow Condensed, Permanent Marker |
 | `assets/img/` | Logos, the school crest, and `uploads/` for photos added through the editor |
 | `assets/models/` | The robot from Onshape: `apotheosis.glb` for computers, `apotheosis-phone.glb` for phones and weak devices |
@@ -76,7 +74,7 @@ Text lives directly in each HTML file. Search for the sentence you want to chang
 - **Robot parts text:** the `PARTS` list at the top of `assets/js/robot3d.js`.
 - **Season results:** `season.html`, and the stats strip on `index.html`.
 
-`data-split` gives the letter-by-letter headline animation, `data-count="238"` counts up to that number, `data-cursor="Word"` shows that word on tape next to the cursor, and `<span class="tape">text</span>` is a handwritten tape label.
+`data-split` gives the letter-by-letter headline animation, `data-count="238"` counts up to that number, and `<span class="tape">text</span>` is a handwritten tape label.
 
 ## Graphics levels
 
@@ -92,15 +90,9 @@ Every visitor's device gets one of four levels, picked as the page loads from th
 The robot page has a Graphics menu to force a level, and adding `?quality=low` (or `medium`, `high`, `ultra`, `auto`) to any address does the same. The choice is remembered in that browser.
 
 
-## Sound
+## No sound, intro or custom cursor
 
-Sound is off until a visitor turns it on in the header, and the choice is remembered. Nothing sound-related downloads until then.
-
-- **Effects** are real recorded UI sounds from Kenney's Interface Sounds and UI Audio packs (CC0, free for any use; credit is appreciated but not required: thanks, Kenney!). Hover, click, the boot intro ticks and "ready" chime, a whoosh on page changes, a focus sound per shot, a glassy one for the Limelight, notches on the explode slider, and a heavy clunk when the robot comes apart.
-- **Music** is generated live by Tone.js: a slow D minor pad, a soft drone, and a plucked arpeggio. Scrolling opens up the filter and makes the arpeggio busier; standing still lets it settle. It was mixed by measurement, since I couldn't listen to it: about −27 LUFS, quiet background level, with a low cut so there's no rumble on headphones.
-- Browsers only allow sound after a click or key press on each page, so after changing pages the music comes back on the first click.
-
-Settings are at the top of `assets/js/sound.js` (`SAMPLES` volumes) and in `makeMusic` (chords, tempo, levels).
+The site used to have sound effects, generated background music, a boot intro and a crosshair cursor. All four were removed in December 2026 to make the site feel less like a tech demo. The old files (`assets/js/sound.js`, `assets/audio/`, `assets/vendor/tone.min.js`) are no longer loaded by any page.
 
 ## Live stats
 
@@ -112,8 +104,6 @@ After replacing `apotheosis.glb` or `apotheosis-phone.glb`, raise `MODEL_VERSION
 
 ## Things that are on purpose
 
-- **Boot intro** plays once per browser session. Click it to skip.
-- **Custom cursor** only on computers with a mouse, never on phones.
 - **Reduced motion:** visitors who turn on reduced motion get no smooth scroll, no explode animation and no transitions.
 - **Page transitions** use the browser's own view transitions where supported, and a blue wipe everywhere else.
 

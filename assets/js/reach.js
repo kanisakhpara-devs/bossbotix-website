@@ -115,7 +115,6 @@ export function createMap(box, opts = {}) {
     selected = id;
     draw();
     if (!quiet && opts.onSelect) opts.onSelect(pins.find((p) => p.id === id) || null);
-    if (!quiet) window.BBX?.sound?.click?.();
   }
 
   function go(target) {

@@ -26,11 +26,8 @@ if (canvas) {
   t.shiftY = robot.state.shiftY = 0;
 
   const slider = document.getElementById("explode-range");
-  let lastNotch = -1;
   slider.addEventListener("input", () => {
     idle = 0;
-    const n = Math.round(slider.value / 10);
-    if (n !== lastNotch) { lastNotch = n; window.BBX?.sound?.notch(); }
     t.explode = slider.value / 100;
     t.dist = 7.2 + t.explode * 3.4; // zoom out enough that the exploded parts stay clear of the controls
   });
@@ -65,7 +62,6 @@ if (canvas) {
   document.querySelectorAll("[data-alliance]").forEach((b) => b.addEventListener("click", () => {
     setAlliance(b.dataset.alliance);
     document.querySelectorAll("[data-alliance]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    window.BBX?.sound?.click();
   }));
 
   // part buttons
@@ -74,15 +70,13 @@ if (canvas) {
     const b = document.createElement("button");
     b.className = "part-btn";
     b.type = "button";
-    b.dataset.cursor = "Isolate";
     b.innerHTML = `<span class="mono gold">${p.no}</span><strong>${p.name}</strong><span class="muted">${p.desc}</span>`;
     b.addEventListener("click", () => {
       const on = robot.state.focus === p.id;
       robot.state.focus = on ? null : p.id;
       list.querySelectorAll(".part-btn").forEach((x) => x.setAttribute("aria-pressed", "false"));
       b.setAttribute("aria-pressed", String(!on));
-      if (!on && t.explode < 0.5) { t.explode = 0.8; slider.value = 80; t.dist = 7.2 + 0.8 * 3.4; window.BBX?.sound?.clunk(); }
-      window.BBX?.sound?.focus();
+      if (!on && t.explode < 0.5) { t.explode = 0.8; slider.value = 80; t.dist = 7.2 + 0.8 * 3.4; }
     });
     b.setAttribute("aria-pressed", "false");
     list.appendChild(b);

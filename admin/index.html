@@ -16,7 +16,7 @@
   <form class="login-card" id="login-form">
     <img src="/assets/img/lockup-dark.svg" alt="BossBotix" width="150" height="56">
     <h1>Website editor</h1>
-    <p>Type your team password to write news for bossbotix.org.</p>
+    <p>Type your team password to edit bossbotix.org.</p>
     <label for="password">Password</label>
     <div class="pw-row">
       <input id="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
@@ -30,23 +30,63 @@
 
 <!-- Top bar for everything after log in -->
 <header class="bar" id="bar" hidden>
-  <a href="#home" class="bar-home" id="bar-home"><img src="/assets/img/mark.svg" alt="" width="24" height="28"> Website editor</a>
+  <a href="#dash" class="bar-home" id="bar-home"><img src="/assets/img/mark.svg" alt="" width="24" height="28"> Website editor</a>
   <div class="bar-right">
     <span class="who" id="who"></span>
     <button class="bar-btn" id="logout" type="button">Log out</button>
   </div>
 </header>
 
-<!-- 2. Home -->
-<section id="home" class="screen home" hidden>
+<!-- 2. Dashboard -->
+<section id="dash" class="screen dash" hidden>
   <div class="wrap">
     <h1 id="hello">Hi</h1>
+    <p class="muted dash-sub">What do you want to work on?</p>
+    <div class="widgets">
+      <a class="widget" href="#news">
+        <span class="w-icon" aria-hidden="true">✎</span>
+        <span class="w-title">News</span>
+        <span class="w-meta" id="w-news-meta">Loading…</span>
+        <span class="w-go">Write or edit posts →</span>
+      </a>
+      <a class="widget" href="#map">
+        <span class="w-icon" aria-hidden="true">⌖</span>
+        <span class="w-title">Outreach map</span>
+        <span class="w-meta" id="w-map-meta">Loading…</span>
+        <span class="w-go">Add or edit pins →</span>
+      </a>
+      <div class="widget pages-widget" id="w-pages" hidden>
+        <span class="w-icon" aria-hidden="true">▤</span>
+        <span class="w-title">Website pages</span>
+        <span class="w-meta">Click a page to edit anything on it.</span>
+        <div class="page-chips" id="page-chips"></div>
+      </div>
+    </div>
+
+    <div class="owner-panels" id="owner-panels" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>Who's online</h2><span class="muted small" id="online-updated"></span></div>
+        <ul class="people" id="people"><li class="muted">Loading…</li></ul>
+        <h3>Recent visits</h3>
+        <ul class="visits" id="visits"></ul>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Recent changes</h2><button type="button" class="link-btn" id="activity-refresh">Refresh</button></div>
+        <ul class="activity" id="activity"><li class="muted">Loading…</li></ul>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- 2b. News posts -->
+<section id="news" class="screen home" hidden>
+  <div class="wrap">
+    <button type="button" class="link-btn back-link" data-go="dash">← Dashboard</button>
+    <h1>News</h1>
     <div class="actions">
       <button type="button" class="primary huge" id="new-post">
         <span class="plus" aria-hidden="true">+</span> Write a news post
       </button>
-      <button type="button" class="ghost huge" id="edit-map">Edit the outreach map</button>
-      <button type="button" class="ghost huge" id="edit-pages" hidden>Edit other website pages</button>
     </div>
 
     <h2>Posts on the website</h2>
@@ -58,7 +98,7 @@
 <!-- 3. Write or edit a post -->
 <section id="compose" class="screen compose" hidden>
   <div class="wrap narrow">
-    <button type="button" class="link-btn back-link" data-go="home">← Back to posts</button>
+    <button type="button" class="link-btn back-link" data-go="news">← Back to posts</button>
     <h1 id="compose-title">Write a news post</h1>
     <p class="muted draft-note" id="draft-note" hidden>We kept your unfinished post from last time. <button type="button" class="link-btn" id="discard-draft">Start over instead</button></p>
 
@@ -117,16 +157,17 @@
     <p class="big-text">It will show up on the News page in about a minute.</p>
     <div class="compose-actions center">
       <a class="ghost big" href="/news" target="_blank" rel="noopener">Open the News page</a>
-      <button type="button" class="primary big" data-go="home">Back to posts</button>
+      <button type="button" class="ghost big" data-go="dash">Dashboard</button>
+      <button type="button" class="primary big" data-go="news">Back to posts</button>
     </div>
   </div>
 </section>
 
-<!-- 5. Page editor (full access only) -->
+<!-- 5. Page editor (Kanishq and Rishi only) -->
 <section id="editor" class="screen editor" hidden>
   <div class="ed-bar">
     <div class="bar-left">
-      <button type="button" class="link-btn" data-go="home">← Home</button>
+      <button type="button" class="link-btn" data-go="dash">← Dashboard</button>
       <label class="sr" for="page">Page</label>
       <select id="page" title="Page to edit"></select>
       <span class="status" id="status" role="status"></span>
@@ -186,7 +227,7 @@
     </div>
 
     <div class="pins-side">
-      <button type="button" class="link-btn back-link" data-go="home">← Back to posts</button>
+      <button type="button" class="link-btn back-link" data-go="dash">← Dashboard</button>
 
       <!-- list of pins -->
       <div id="pin-list-view">

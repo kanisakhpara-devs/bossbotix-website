@@ -11,7 +11,7 @@ Team website for BossBotix, FTC #33829. Plain HTML, CSS and JavaScript with no b
 | `team.html`, `season.html`, `outreach.html`, `news.html`, `sponsors.html`, `contact.html` | The other pages |
 | `404.html` | Shown for any address that doesn't exist |
 | `admin/` | The website editor at bossbotix.org/admin (log in page, news writer, page editor) |
-| `worker/index.js` | The editor's back end: passwords, access levels, saving to GitHub |
+| `worker/index.js` | The editor's back end: passwords, who has full access (`OWNERS`), who's online, the change history, saving to GitHub |
 | `wrangler.jsonc` | Cloudflare settings: serve the folder, run the worker only for `/admin/api/*` |
 | `.assetsignore` | Files Cloudflare must never serve (worker code, settings, tools, secrets) |
 | `assets/css/style.css` | All styling. The palette is at the top under `:root` |
@@ -41,11 +41,22 @@ Then open http://localhost:8000. The editor at `/admin` needs the Worker, so it 
 
 ## The website editor (bossbotix.org/admin)
 
-Teammates log in with their own password. There are two access levels:
+Teammates log in with their own password and land on a dashboard. There are two access levels:
 
-- **News writers** (Ariv, Shreyansh, Kairav) see one big "Write a news post" button. The form has four numbered steps: title, date, optional photo, and the post itself. There's a "See how it will look" preview and a Publish button. Phone photos are shrunk automatically. Text pasted from Word or Google Docs loses its formatting, so posts always match the site. Drafts are saved on that computer as they type. They can also edit or remove existing posts. The server builds the post HTML itself and strips anything that isn't plain formatting, so a news writer cannot change any other part of the site, even by tampering with the page.
-- **Everyone** also gets "Edit the outreach map". Search for a place (city, school or address; the search is OpenStreetMap), pick the right result and a pin drops there. Drag the pin on the map to put it exactly in the right spot, choose its kind (team connect, team we mentored, workshop or visit), and give it a name, a place name and an optional date. Existing pins can be edited or removed from the list. The pins are stored in `assets/data/reach-pins.json`, and the server checks every field before saving.
-- **Full access** (Kanishq, Rishi, Jaden) also get "Edit other website pages": a Word-style editor that shows the real page. Click any text and type. There's a toolbar for bold, italic, headings, lists, links and images, and Ctrl+S saves.
+- **Everyone** (Ariv, Shreyansh, Kairav, and anyone added later) sees two widgets: **News** and **Outreach map**. Each shows what's there now (post count and the latest post; pin count by type) and opens instantly, because the dashboard has already loaded the data.
+  - **News:** a form with four numbered steps: title, date, optional photo, and the post itself. There's a "See how it will look" preview and a Publish button. Phone photos are shrunk automatically. Text pasted from Word or Google Docs loses its formatting, so posts always match the site. Drafts are saved on that computer as they type. They can also edit or remove existing posts. The server builds the post HTML itself and strips anything that isn't plain formatting, so a news writer cannot change any other part of the site, even by tampering with the page.
+  - **Outreach map:** search for a place (city, school or address; the search is OpenStreetMap), pick the right result and a pin drops there. Drag the pin to put it exactly in the right spot, choose its kind (team connect, team we mentored, workshop or visit), and give it a name, a place name and an optional date. Existing pins can be edited or removed from the list. The pins are stored in `assets/data/reach-pins.json`, and the server checks every field before saving.
+- **Kanishq, Rishi and Jaden** also get:
+  - **Website pages:** a button for every page (Home, Robot, Team, Season, Outreach, News, Sponsor us, Contact and the 404 page). Each opens a Word-style editor showing the real page: click any text and type. There's a toolbar for bold, italic, headings, lists, links and images, and Ctrl+S saves. On the News page the posts sit between two hidden markers; if they get deleted, the save is refused, so the news form keeps working.
+- **Kanishq and Rishi** also get:
+  - **Who's online:** everyone on the team, with a green dot for anyone using the editor right now, what they're on ("writing a news post", "editing the Team page") and since when. Everyone else shows when they were last on. Below that, the last few visits with start and end times. It updates every 30 seconds. The editor tells the server "still here" once a minute while its tab is open and visible, so someone counts as offline about two minutes after closing it or switching away.
+  - **Recent changes:** the last 25 saves to the website, newest first, with who made each one, what it was and when, and a link to the exact change on GitHub. Changes pushed from a computer with GitHub Desktop show up too, marked "from a computer, not the editor". This list comes straight from GitHub's history, so nothing extra is stored.
+
+Access is decided by two lists near the top of `worker/index.js`, not by the password secret, so the word after each password hash in `ADMIN_USERS` no longer matters: `OWNERS` (`["kanishq", "rishi"]`) see everything, and `PAGE_EDITORS` (the owners plus `"jaden"`) can edit pages. To change who can do what, edit those lists (names in lowercase, as they appear in `ADMIN_USERS`).
+
+The online list is kept in one small Cloudflare Durable Object called `Presence`, set up in `wrangler.jsonc`. Cloudflare creates it on the first deploy; there's nothing to do in the dashboard. It only holds names, times and which screen people were on.
+
+The URL shows where you are (`/admin/#news`, `/admin/#map`, `/admin/#pages/team.html`), so the browser's Back button works and you can bookmark a screen.
 
 Every save is a commit to GitHub with the person's name on it, and Cloudflare redeploys the site in about a minute. If two people edit the same page at once, the second save is refused with a message to reload, so nobody overwrites anyone. A wrong password waits about a second before answering, to slow down guessing.
 
@@ -53,7 +64,7 @@ The passwords are not in this repository. Only their SHA-256 hashes are stored, 
 
 ### Changing passwords or who has access
 
-The `ADMIN_USERS` secret is a comma-separated list of `Name:sha256-of-password:access`, where access is `all` or `news`. To get the hash of a new password, run this in a terminal:
+The `ADMIN_USERS` secret is a comma-separated list of `Name:sha256-of-password` (an old `:all` or `:news` on the end is fine and ignored; access comes from `OWNERS` and `PAGE_EDITORS` in `worker/index.js`). To get the hash of a new password, run this in a terminal:
 
 ```
 python -c "import hashlib;print(hashlib.sha256(b'newpassword').hexdigest())"

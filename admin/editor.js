@@ -1,16 +1,19 @@
 // BossBotix website editor.
-// Everyone: write, edit and remove news posts with a simple form.
-// Kanishq, Rishi, Jaden ("all" access): also edit any page Word-style.
+// Everyone: a dashboard with News and Outreach map; write news with a simple form, edit map pins.
+// Kanishq, Rishi and Jaden ("all" access): also edit any page Word-style.
+// Kanishq and Rishi (owners): also see who's online and who changed what.
 // Saving commits to GitHub through the site's worker; Cloudflare redeploys in about a minute.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const PAGE_NAMES = {
     "index.html": "Home", "robot.html": "Robot", "team.html": "Team", "season.html": "Season",
-    "outreach.html": "Outreach", "sponsors.html": "Sponsor us", "contact.html": "Contact",
+    "outreach.html": "Outreach", "news.html": "News", "sponsors.html": "Sponsor us", "contact.html": "Contact", "404.html": "Not found (404)",
   };
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   let me = null;
+  const owner = () => me && me.access === "all";   // can edit pages
+  const boss = () => !!(me && me.owner);            // also sees who's online and the change history
 
   /* ---------- server ---------- */
   async function call(path, opts = {}) {
@@ -31,27 +34,61 @@
   }
 
   /* ---------- screens ---------- */
-  const SCREENS = ["login", "home", "compose", "done", "editor", "pins"];
+  const SCREENS = ["login", "dash", "news", "compose", "done", "editor", "pins"];
+  const WHERE = { dash: "Dashboard", news: "News posts", compose: "Writing a news post", done: "News posts", editor: "Editing pages", pins: "Outreach map" };
   function show(name) {
     SCREENS.forEach((s) => ($(s).hidden = s !== name));
     $("bar").hidden = name === "login";
     scrollTo(0, 0);
+    if (name !== "login") here(WHERE[name]);
   }
+
+  // Routes live in the address (#dash, #news, #map, #pages/team.html), so Back works and links open straight there.
+  const ROUTES = { dash: () => goDash(), news: () => goNews(), map: () => openPins(), pages: (arg) => openEditor(arg) };
+  let route = null;
+  const parse = () => { const [name, arg] = location.hash.slice(1).split("/"); return ROUTES[name] && (name !== "pages" || owner()) ? { name, arg } : { name: "dash" }; };
+  const key = (r) => r.name + (r.arg ? "/" + r.arg : "");
+  function run(r) { route = key(r); if (location.hash.slice(1) !== route) history.replaceState(null, "", "#" + route); ROUTES[r.name](r.arg); }
+  function navigate(target) {
+    if (location.hash.slice(1) === target) return leaveTo(() => run(parse())); // already there: just reopen it
+    location.hash = target; // hashchange does the rest
+  }
+  addEventListener("hashchange", () => {
+    if (!me) return;
+    const r = parse();
+    if (key(r) === route) return;
+    const back = route;
+    leaveTo(() => run(r), () => history.replaceState(null, "", "#" + back));
+  });
   document.addEventListener("click", (e) => {
     const go = e.target.closest("[data-go]");
-    if (!go) return;
-    if (go.dataset.go === "home") leaveTo(goHome);
+    if (go) navigate(go.dataset.go);
   });
-  $("bar-home").addEventListener("click", (e) => { e.preventDefault(); leaveTo(goHome); });
-  function leaveTo(fn) {
+  $("bar-home").addEventListener("click", (e) => { e.preventDefault(); navigate("dash"); });
+  function leaveTo(fn, cancel = () => {}) {
     if (!$("editor").hidden && pageDirty) {
-      return ask("Leave without saving?", "<p>Your changes to this page haven't been saved.</p>", "Leave", "Stay").then((ok) => ok && (pageDirty = false, fn()));
+      return ask("Leave without saving?", "<p>Your changes to this page haven't been saved.</p>", "Leave", "Stay").then((ok) => (ok ? (pageDirty = false, fn()) : cancel()));
     }
     if (!$("pins").hidden && pinDirty()) {
-      return ask("Leave without saving?", "<p>Your pin hasn't been saved.</p>", "Leave", "Stay").then((ok) => ok && (draft = null, fn()));
+      return ask("Leave without saving?", "<p>Your pin hasn't been saved.</p>", "Leave", "Stay").then((ok) => (ok ? (draft = null, fn()) : cancel()));
     }
     fn();
   }
+
+  /* ---------- "I'm here": tells the server who is online and on which screen ---------- */
+  let whereNow = "", lastPing = 0;
+  function here(where) {
+    if (where === whereNow && Date.now() - lastPing < 20e3) return;
+    whereNow = where; ping();
+  }
+  function ping() {
+    if (!me) return;
+    lastPing = Date.now();
+    call("ping", { method: "POST", body: JSON.stringify({ where: whereNow }) }).catch(() => {});
+  }
+  setInterval(() => { if (me && document.visibilityState === "visible") ping(); }, 60e3);
+  document.addEventListener("visibilitychange", () => { if (me && document.visibilityState === "visible") ping(); });
+  addEventListener("pagehide", () => { if (me) navigator.sendBeacon("/admin/api/leave"); });
 
   /* ---------- modal ---------- */
   function ask(title, html, yes = "OK", no = "Cancel", wide = false) {
@@ -102,8 +139,10 @@
     } finally { btn.disabled = false; btn.textContent = "Log in"; }
   });
   $("logout").addEventListener("click", () => leaveTo(async () => {
+    await call("leave", { method: "POST" }).catch(() => {});
     await call("logout", { method: "POST" }).catch(() => {});
-    me = null;
+    me = null; route = null; news = null; pins = null;
+    history.replaceState(null, "", location.pathname);
     showLogin();
   }));
 
@@ -111,18 +150,112 @@
     me = await call("me");
     $("who").textContent = `Logged in as ${me.user}`;
     $("hello").textContent = `Hi ${me.user}`;
-    $("edit-pages").hidden = me.access !== "all";
-    goHome();
+    $("w-pages").hidden = !owner();
+    $("owner-panels").hidden = !boss();
+    $("page-chips").innerHTML = (me.pages || []).map((p) => `<a class="chip" href="#pages/${p}">${esc(PAGE_NAMES[p] || p)}</a>`).join("");
+    route = null;
+    prefetch();
+    run(parse());
   }
 
-  /* ---------- home: list posts ---------- */
-  let posts = [];
-  async function goHome() {
-    show("home");
-    const list = $("post-list");
-    list.innerHTML = '<li class="muted">Loading posts…</li>';
+  /* ---------- data, fetched once and kept so screens open instantly ---------- */
+  let news = null, pins = null; // { posts } and { pins, sha }, refreshed in the background
+  function loadNews() { return call("news").then((r) => (news = r)); }
+  function loadPins() { return call("pins").then((r) => (pins = r)); }
+  function prefetch() {
+    loadNews().then(fillWidgets).catch(() => {});
+    loadPins().then(fillWidgets).catch(() => {});
+    import("/assets/js/reach.js").catch(() => {}); // the map code, so the map screen opens without waiting
+    fetch("/assets/data/reach-land.json").catch(() => {});
+  }
+
+  /* ---------- dashboard ---------- */
+  let dashTimer = 0;
+  function goDash() {
+    show("dash");
+    fillWidgets();
+    loadNews().then(fillWidgets).catch(() => {});
+    loadPins().then(fillWidgets).catch(() => {});
+    clearInterval(dashTimer);
+    if (boss()) {
+      loadOnline(); loadActivity();
+      dashTimer = setInterval(() => { if ($("dash").hidden) return clearInterval(dashTimer); loadOnline(); }, 30e3);
+    }
+  }
+  function fillWidgets() {
+    if (news) {
+      const n = news.posts.length, last = news.posts[0];
+      $("w-news-meta").textContent = n ? `${n} post${n === 1 ? "" : "s"}. Latest: "${last.title}", ${niceDate(last.date)}` : "No posts yet. Write the first one!";
+    }
+    if (pins) {
+      const n = pins.pins.length, counts = { c: 0, m: 0, w: 0 };
+      pins.pins.forEach((p) => counts[p.k]++);
+      const many = (k, one, more) => `${k} ${k === 1 ? one : more}`;
+      $("w-map-meta").textContent = `${many(n, "pin", "pins")}: ${many(counts.c, "team connect", "team connects")}, ${counts.m} mentored, ${many(counts.w, "workshop or visit", "workshops and visits")}`;
+    }
+  }
+
+  const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const dayTime = (t) => { const d = new Date(t), today = new Date(); return (d.toDateString() === today.toDateString() ? "today" : `${d.getDate()} ${MONTHS[d.getMonth()]}`) + ", " + clock(t); };
+  function ago(t) {
+    const m = Math.round((Date.now() - t) / 60e3);
+    if (m < 1) return "just now";
+    if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
+    const d = Math.round(h / 24);
+    return `${d} day${d === 1 ? "" : "s"} ago`;
+  }
+  const mins = (a, b) => { const m = Math.max(1, Math.round((b - a) / 60e3)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+
+  async function loadOnline() {
     try {
-      posts = (await call("news")).posts;
+      const r = await call("online");
+      if (!r.setup) { $("people").innerHTML = '<li class="muted">Who\'s online starts working after the next deploy.</li>'; return; }
+      const people = r.people.slice().sort((a, b) => b.online - a.online || (b.seen || 0) - (a.seen || 0));
+      $("people").innerHTML = people.map((p) => `
+        <li class="${p.online ? "on" : ""}">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="name">${esc(p.name)}${p.name === me.user ? " (you)" : ""}</span>
+          <span class="state">${p.online
+            ? `Online now${p.where ? ", " + esc(p.where).toLowerCase() : ""}. Since ${clock(p.since)}`
+            : p.seen ? `Last on ${ago(p.seen)} <span class="muted">(${dayTime(p.seen)})</span>` : '<span class="muted">Hasn\'t logged in yet</span>'}</span>
+        </li>`).join("");
+      $("visits").innerHTML = r.visits.length
+        ? r.visits.slice(0, 8).map((v) => `<li><b>${esc(v.name)}</b> ${dayTime(v.from)} to ${clock(v.to)} <span class="muted">(${mins(v.from, v.to)})</span></li>`).join("")
+        : '<li class="muted">Visits show up here once people log out or go quiet.</li>';
+      $("online-updated").textContent = "Updates every 30 seconds";
+    } catch (err) { if (err.status === 401) handle(err, $("people")); else $("people").innerHTML = `<li class="error">${esc(err.message)}</li>`; }
+  }
+  async function loadActivity() {
+    $("activity").setAttribute("aria-busy", "true");
+    try {
+      const { changes } = await call("activity");
+      $("activity").innerHTML = changes.length ? changes.slice(0, 25).map((c) => `
+        <li>
+          <div class="what">${esc(c.what)}</div>
+          <div class="meta"><b>${esc(c.who)}</b>${c.via === "github" ? " (from a computer, not the editor)" : ""}, <span title="${c.at ? esc(new Date(c.at).toLocaleString()) : ""}">${c.at ? `${ago(c.at)}, ${dayTime(c.at)}` : ""}</span>
+          ${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">See the change</a>` : ""}</div>
+        </li>`).join("") : '<li class="muted">No changes yet.</li>';
+    } catch (err) { $("activity").innerHTML = `<li class="error">${esc(err.message)}</li>`; }
+    $("activity").removeAttribute("aria-busy");
+  }
+  $("activity-refresh").addEventListener("click", loadActivity);
+
+  /* ---------- news: list posts ---------- */
+  let posts = [];
+  function goNews() {
+    show("news");
+    if (news) renderPosts(); else $("post-list").innerHTML = '<li class="muted">Loading posts…</li>';
+    loadNews().then(() => { if (!$("news").hidden) renderPosts(); }).catch((err) => {
+      if (news) return;
+      const list = $("post-list"); list.innerHTML = ""; const li = document.createElement("li"); li.className = "error"; list.append(li); handle(err, li);
+    });
+  }
+  function renderPosts() {
+    const list = $("post-list");
+    posts = news.posts;
+    {
       if (!posts.length) { list.innerHTML = '<li class="muted">No posts yet. Write the first one!</li>'; return; }
       list.innerHTML = posts.map((p, i) => `
         <li class="item">
@@ -133,7 +266,7 @@
             <button type="button" class="ghost" data-del="${i}">Remove</button>
           </div>
         </li>`).join("");
-    } catch (err) { list.innerHTML = ""; const li = document.createElement("li"); li.className = "error"; list.append(li); handle(err, li); }
+    }
   }
   $("post-list").addEventListener("click", async (e) => {
     const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
@@ -143,7 +276,7 @@
       const ok = await ask("Remove this post?", `<p><b>${esc(p.title)}</b> will disappear from the website. You can't undo this here.</p>`, "Remove post", "Keep it");
       if (!ok) return;
       del.disabled = true; del.textContent = "Removing…";
-      try { await call("news?id=" + encodeURIComponent(p.id), { method: "DELETE" }); goHome(); }
+      try { await call("news?id=" + encodeURIComponent(p.id), { method: "DELETE" }); news = null; goNews(); }
       catch (err) { del.disabled = false; del.textContent = "Remove"; ask("Couldn't remove it", `<p>${esc(err.message)}</p>`, "OK", ""); }
     }
   });
@@ -308,6 +441,7 @@
       const payload = { ...d, image: photo?.url || "", id: editing?.id };
       await call("news", { method: editing ? "PUT" : "POST", body: JSON.stringify(payload) });
       if (!editing) { try { localStorage.removeItem(DRAFT); } catch {} }
+      news = null; loadNews().catch(() => {});
       $("done-title").textContent = editing ? "Changes saved" : "Published!";
       show("done");
     } catch (err) {
@@ -319,22 +453,26 @@
   const HEADING_CLASS = { h1: "t-page", h2: "t-section", h3: "t-card" };
   let current = null, doc = null, main = null, savedHTML = "", pageDirty = false, selectedImg = null;
 
-  $("edit-pages").addEventListener("click", () => {
+  function openEditor(path) {
+    if (!owner()) return navigate("dash");
     const sel = $("page");
     sel.innerHTML = me.pages.map((p) => `<option value="${p}">${PAGE_NAMES[p] || p}</option>`).join("");
+    if (me.pages.includes(path)) sel.value = path;
     show("editor");
     loadPage(sel.value);
-  });
+  }
   function setStatus(text, kind) { const s = $("status"); s.textContent = text; s.className = "status" + (kind ? " " + kind : ""); }
   function setDirty(v) { pageDirty = v; $("save").disabled = !v; setStatus(v ? "Unsaved changes" : "All changes saved", v ? "dirty" : ""); }
 
   $("page").addEventListener("change", async (e) => {
     if (pageDirty && !(await ask("Switch pages?", "<p>Your changes to this page haven't been saved and will be lost.</p>", "Switch", "Stay"))) { e.target.value = current.path; return; }
+    pageDirty = false;
+    route = "pages/" + e.target.value;
+    history.replaceState(null, "", "#" + route);
     loadPage(e.target.value);
   });
 
   const EDIT_CSS = `
-    html.booting body > * { visibility: visible !important; }
     .explode { height: auto !important; }
     .explode-stage { position: relative !important; height: auto !important; overflow: visible !important; padding: 150px 0 80px; }
     .explode-stage canvas, .callouts, .spec-card, .hero-hint, .backdrop, .vignette, .robot-loading { display: none !important; }
@@ -352,6 +490,7 @@
     try {
       const page = await call("page?path=" + encodeURIComponent(path));
       current = { path, sha: page.sha };
+      here("Editing the " + (PAGE_NAMES[path] || path) + " page");
       $("view").href = "/" + (path === "index.html" ? "" : path.replace(/\.html$/, ""));
       const html = page.html
         .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
@@ -479,7 +618,6 @@
   const pinJSON = (p) => JSON.stringify(p && { k: p.k, name: p.name, place: p.place, date: p.date, lat: p.lat, lon: p.lon });
   const pinDirty = () => !!draft && pinJSON(readForm()) !== draftStart;
 
-  $("edit-map").addEventListener("click", openPins);
   async function openPins() {
     show("pins");
     showPinList();
@@ -491,12 +629,14 @@
         onDrag: () => {},
       });
     }
-    $("pin-list").innerHTML = '<li class="muted">Loading pins…</li>';
+    if (pins) { pinList = pins.pins; pinSha = pins.sha; renderPins(); } // instant, from the dashboard's copy
+    else $("pin-list").innerHTML = '<li class="muted">Loading pins…</li>';
     try {
-      const r = await call("pins");
+      const r = await loadPins();
+      if (draft || $("pins").hidden) return; // don't disturb someone already editing a pin
       pinList = r.pins; pinSha = r.sha;
       renderPins();
-    } catch (err) { $("pin-list").innerHTML = ""; const li = document.createElement("li"); li.className = "error"; $("pin-list").append(li); handle(err, li); }
+    } catch (err) { if (pins) return; $("pin-list").innerHTML = ""; const li = document.createElement("li"); li.className = "error"; $("pin-list").append(li); handle(err, li); }
   }
   function renderPins() {
     pinMap.setPins(draft ? [...pinList.filter((p) => p.id !== draft.id), draft] : pinList);
@@ -558,7 +698,7 @@
 
   async function savePins(list, message) {
     const r = await call("pins", { method: "PUT", body: JSON.stringify({ pins: list, sha: pinSha, message }) });
-    pinList = r.pins; pinSha = r.sha;
+    pinList = r.pins; pinSha = r.sha; pins = { pins: r.pins, sha: r.sha };
   }
   $("pin-save").addEventListener("click", async () => {
     const d = readForm();

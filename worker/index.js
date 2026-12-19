@@ -1,4 +1,6 @@
 // BossBotix site worker.
+import { DurableObject } from "cloudflare:workers";
+
 // Serves the static site, and runs the /admin editor's API:
 //   POST /admin/api/login    check a password, set a session cookie
 //   POST /admin/api/logout
@@ -12,17 +14,30 @@
 //   POST /admin/api/upload   add an image to assets/img/uploads/
 //   GET  /admin/api/pins     the outreach map pins
 //   PUT  /admin/api/pins     save all the pins       (everyone)
+//   POST /admin/api/ping     "I'm here, on this screen" (everyone, every minute)
+//   POST /admin/api/leave    "I closed the editor"
+//   GET  /admin/api/online   who is online now and when everyone was last on (owners only)
+//   GET  /admin/api/activity who changed what and when, from GitHub's history (owners only)
 //
-// Access: "all" can edit every page. "news" can only add, change and remove news posts;
-// the worker writes the post HTML itself, so a news editor can't change anything else.
+// Access: OWNERS (Kanishq, Rishi) can do everything, including seeing who's online and the
+// change history. PAGE_EDITORS (the owners plus Jaden) can also edit whole pages. Everyone else
+// can write news posts and edit the outreach map. The worker writes the post HTML itself, so a news
+// editor can't change anything else. The access word in ADMIN_USERS is no longer used.
 //
 // Secrets (Cloudflare dashboard > this Worker > Settings > Variables and Secrets):
-//   ADMIN_USERS     name:sha256(password):access,...   access is "all" or "news"
+//   ADMIN_USERS     name:sha256(password)[:anything],...
 //   SESSION_SECRET  any long random string
 //   GITHUB_TOKEN    fine-grained token, this repo only, Contents: read and write
 // Optional: GITHUB_REPO (default kanisakhpara-devs/bossbotix-website), GITHUB_BRANCH (default main)
 
-const PAGES = ["index.html", "robot.html", "team.html", "season.html", "outreach.html", "sponsors.html", "contact.html"]; // news has its own form
+const PAGES = ["index.html", "robot.html", "team.html", "season.html", "outreach.html", "news.html", "sponsors.html", "contact.html", "404.html"];
+// Matched to the names in ADMIN_USERS (any capitals).
+const OWNERS = ["kanishq", "rishi"];               // everything, plus who's online and the change history
+const PAGE_EDITORS = [...OWNERS, "jaden"];         // can edit whole pages
+const low = (name) => String(name || "").toLowerCase();
+const isOwner = (name) => OWNERS.includes(low(name));
+const canEditPages = (name) => PAGE_EDITORS.includes(low(name));
+const ONLINE_MS = 150e3; // seen in the last 2.5 minutes counts as online
 const COOKIE = "bbx_admin";
 const SESSION_HOURS = 12;
 const enc = new TextEncoder();
@@ -62,13 +77,36 @@ async function api(request, env, url) {
   const session = await readSession(request, env);
   if (!session) return json({ error: "Please log in again." }, 401);
   const user = session.name, full = session.access === "all";
+  // "leave" is sent with sendBeacon as the tab closes, which can't add headers; it only marks the person offline
+  if (route === "leave" && method === "POST") { await presence(env)?.leave(user); return json({ ok: true }); }
   if (method !== "GET" && request.headers.get("X-BBX") !== "1") return json({ error: "Bad request." }, 400);
 
-  if (route === "me") return json({ user, access: session.access, pages: full ? PAGES : [] });
+  if (route === "me") return json({ user, access: session.access, owner: isOwner(user), pages: full ? PAGES : [] });
+
+  if (route === "ping" && method === "POST") {
+    const { where } = await request.json().catch(() => ({}));
+    await presence(env)?.ping(user, String(where || "").replace(/[<>]/g, "").slice(0, 60));
+    return json({ ok: true });
+  }
+  if ((route === "online" || route === "activity") && !isOwner(user)) return json({ error: "Only Kanishq and Rishi can see this." }, 403);
+  if (route === "online") {
+    const p = presence(env);
+    if (!p) return json({ setup: false, people: [], visits: [] });
+    const data = await p.list();
+    const now = Date.now();
+    const names = userNames(env);
+    const byName = Object.fromEntries(data.people.map((x) => [x.name, x]));
+    const people = names.map((name) => {
+      const x = byName[name] || {};
+      return { name, online: !!x.seen && !x.left && now - x.seen < ONLINE_MS, seen: x.seen || null, since: x.since || null, where: x.where || "" };
+    });
+    return json({ setup: true, now, people, visits: data.visits });
+  }
+  if (route === "activity") return json({ changes: await activity(env) });
 
   if (route === "news") return news(request, env, url, user);
   if (route === "pins") return pinsRoute(request, env, user);
-  if (route === "page" && !full) return json({ error: "Your login can only write news posts. Ask Kanishq, Rishi or Jaden to change other pages." }, 403);
+  if (route === "page" && !full) return json({ error: "Your login can write news and edit the outreach map. Ask Kanishq, Rishi or Jaden to change other pages." }, 403);
 
   if (route === "page" && method === "GET") {
     const path = cleanPage(url.searchParams.get("path"));
@@ -84,6 +122,7 @@ async function api(request, env, url) {
     if (body.sha && body.sha !== file.sha) throw httpError(409, "Someone else saved this page while you were editing. Reload it and make your change again.");
     const start = file.text.indexOf("<main>"), end = file.text.lastIndexOf("</main>");
     if (start < 0 || end < 0) throw httpError(500, "This page has no <main> section to replace.");
+    if (path === "news.html" && !(body.main.includes(START) && body.main.includes(END))) throw httpError(400, "The hidden markers that hold the news posts were deleted, so this can't be saved. Reload the page and try again, and use the news form to change posts.");
     const next = file.text.slice(0, start + 6) + "\n" + body.main.trim() + "\n" + file.text.slice(end);
     const saved = await ghPut(env, path, b64encodeText(next), `Edit ${path} in the website editor (${user})`, file.sha, user);
     return json({ ok: true, sha: saved.content.sha });
@@ -255,8 +294,8 @@ async function checkPassword(env, password) {
   // forgiving: entries may be separated by commas, spaces or new lines, and the whole value may be wrapped in quotes
   const entries = String(env.ADMIN_USERS).replace(/["'`\\]/g, "").split(/[\s,]+/).filter(Boolean);
   for (const entry of entries) {
-    const [name, h, access] = entry.trim().split(":");
-    if (name && h && safeEqual(h.toLowerCase(), hash)) found = { name, access: access === "all" ? "all" : "news" };
+    const [name, h] = entry.trim().split(":");
+    if (name && h && safeEqual(h.toLowerCase(), hash)) found = { name, access: canEditPages(name) ? "all" : "news" };
   }
   return found;
 }
@@ -278,16 +317,18 @@ async function readSession(request, env) {
   if (!payload || !sig || !safeEqual(sig, await hmac(env, payload))) return null;
   try {
     const data = JSON.parse(new TextDecoder().decode(b64urlDecode(payload)));
-    return data.exp > Date.now() ? { name: data.u, access: data.a === "all" ? "all" : "news" } : null;
+    // access comes from the name every time, so changing the lists above takes effect without logging anyone out
+    return data.exp > Date.now() ? { name: data.u, access: canEditPages(data.u) ? "all" : "news" } : null;
   } catch { return null; }
 }
 
 /* ---------- GitHub ---------- */
-function gh(env, path, init = {}) {
+function gh(env, path, init = {}) { return ghRepo(env, `contents/${path}`, init); }
+function ghRepo(env, sub, init = {}) {
   if (!env.GITHUB_TOKEN) throw httpError(500, "The editor isn't set up yet (GITHUB_TOKEN is missing).");
   const repo = env.GITHUB_REPO || "kanisakhpara-devs/bossbotix-website";
   const api = env.GITHUB_API || "https://api.github.com"; // GITHUB_API only for local testing
-  return fetch(`${api}/repos/${repo}/contents/${path}`, {
+  return fetch(`${api}/repos/${repo}/${sub}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -314,6 +355,54 @@ async function ghPut(env, path, contentB64, message, sha, user) {
   if (r.status === 409 || r.status === 422) throw httpError(409, "Someone else saved this page while you were editing. Reload it and make your change again.");
   if (!r.ok) throw httpError(502, `Couldn't save to GitHub (${r.status}).`);
   return r.json();
+}
+
+/* ---------- activity: who changed what, from GitHub's commit history ---------- */
+async function activity(env) {
+  const branch = env.GITHUB_BRANCH || "main";
+  const r = await ghRepo(env, `commits?sha=${encodeURIComponent(branch)}&per_page=40`);
+  if (!r.ok) throw httpError(502, `Couldn't read the change history from GitHub (${r.status}).`);
+  const list = await r.json();
+  return list.map((c) => {
+    const cm = c.commit || {};
+    const viaEditor = (cm.committer?.name || "").match(/^(.*) \(website editor\)$/);
+    const who = viaEditor ? viaEditor[1] : cm.author?.name || c.author?.login || "Someone";
+    let what = (cm.message || "").split("\n")[0].trim();
+    if (viaEditor) what = what.replace(/\s*\([^()]*\)\s*$/, ""); // drop the "(Name)" the editor adds
+    return { who, what, at: Date.parse((viaEditor ? cm.committer : cm.author)?.date || cm.committer?.date || "") || null, via: viaEditor ? "editor" : "github", url: c.html_url || "" };
+  });
+}
+
+/* ---------- who's online ---------- */
+// One Durable Object (named "team") holds when each person was last seen and what they were on.
+function presence(env) { return env.PRESENCE ? env.PRESENCE.get(env.PRESENCE.idFromName("team")) : null; }
+function userNames(env) {
+  return String(env.ADMIN_USERS || "").replace(/["'`\\]/g, "").split(/[\s,]+/).map((e) => e.split(":")[0]).filter(Boolean);
+}
+export class Presence extends DurableObject {
+  async ping(name, where) {
+    const now = Date.now();
+    const p = (await this.ctx.storage.get("p:" + name)) || null;
+    const fresh = !p || p.left || now - p.seen > ONLINE_MS;
+    if (fresh && p && !p.left) await this.addVisit(name, p.since, p.seen); // they went quiet without logging out
+    await this.ctx.storage.put("p:" + name, { name, seen: now, since: fresh ? now : p.since, where, left: false });
+  }
+  async leave(name) {
+    const p = await this.ctx.storage.get("p:" + name);
+    if (!p || p.left) return;
+    p.left = true; p.seen = Date.now();
+    await this.ctx.storage.put("p:" + name, p);
+    await this.addVisit(name, p.since, p.seen);
+  }
+  async addVisit(name, from, to) {
+    const visits = (await this.ctx.storage.get("visits")) || [];
+    visits.unshift({ name, from, to });
+    await this.ctx.storage.put("visits", visits.slice(0, 40));
+  }
+  async list() {
+    const map = await this.ctx.storage.list({ prefix: "p:" });
+    return { people: [...map.values()], visits: (await this.ctx.storage.get("visits")) || [] };
+  }
 }
 
 /* ---------- helpers ---------- */

@@ -208,10 +208,15 @@ a.widget:hover, a.widget:focus-visible { border-color: var(--plate); transform: 
 .rm-chip.k-c { background: var(--plate); border-color: var(--plate-dark); }
 .rm-chip.k-m { background: var(--tape); }
 .rm-chip.k-w { background: var(--steel); }
-.rm-map { position: relative; background: #eef1f4; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rm-map { position: relative; background: #bfd3e6; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rm-streets { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.rm-streets canvas { position: absolute; left: 0; top: 0; }
+.rm-credit { position: absolute; left: 0; bottom: 0; margin: 0; padding: 2px 8px; background: rgba(255, 255, 255, 0.82); font-size: 11px; line-height: 1.5; border-radius: 0 4px 0 0; }
+.rm-credit a { color: var(--steel); text-decoration: none; }
+.rm-credit a:hover { text-decoration: underline; }
 .rm-map svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; outline: none; }
 .rm-map.dragging svg { cursor: grabbing; }
-.rm-land { fill: #d3d7dc; stroke: #f7f8fa; stroke-width: 0.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity 0.4s; }
+.rm-land { fill: #eceef0; stroke: #a9bdd1; stroke-width: 0.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity 0.4s; }
 .rm-map.ready .rm-land { opacity: 1; }
 .rm-pin { cursor: pointer; outline: none; }
 .rm-pin.drag { cursor: move; }
@@ -231,7 +236,7 @@ a.widget:hover, a.widget:focus-visible { border-color: var(--plate); transform: 
 .rm-group text { font: 700 12px var(--sans); fill: var(--steel); pointer-events: none; }
 .rm-pin:hover .rm-head { transform: scale(1.25); }
 .rm-pin.drag:hover .rm-head { transform: scale(1.55); }
-.rm-controls { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+.rm-controls { position: absolute; right: 12px; bottom: 28px; display: flex; gap: 6px; }
 .rm-controls button { font: 600 15px var(--sans); min-width: 38px; height: 38px; padding: 0 10px; border: 2px solid var(--steel); border-radius: 999px; background: var(--paper); color: var(--steel); cursor: pointer; }
 .rm-controls button:not(.rm-text) { font-size: 22px; line-height: 1; padding: 0; }
 .rm-controls button:hover { background: var(--steel); color: var(--paper); }

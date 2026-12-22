@@ -21,7 +21,9 @@ Team website for BossBotix, FTC #33829. Plain HTML, CSS and JavaScript with no b
 | `assets/js/wear.js` | The surface wear shader (brushed aluminium, powder coat, scratches) for high and ultra |
 | `assets/js/home.js` | The home page film: the `KEYS` shot list |
 | `assets/js/viewer.js` | Robot page viewer controls |
-| `assets/vendor/` | three.js, GSAP and Lenis, stored locally so the site never depends on a CDN |
+| `assets/js/reach.js` | The outreach map: pins, dragging, zooming |
+| `assets/js/streets.js` | The street layer of that map: colours, roads, names |
+| `assets/vendor/` | three.js, GSAP, Lenis and MapLibre, stored locally so the site never depends on a CDN |
 | `assets/fonts/` | Barlow, Barlow Condensed, Permanent Marker |
 | `assets/img/` | Logos, the school crest, and `uploads/` for photos added through the editor |
 | `assets/models/` | The robot from Onshape: `apotheosis.glb` for computers, `apotheosis-phone.glb` for phones and weak devices |
@@ -86,6 +88,12 @@ Text lives directly in each HTML file. Search for the sentence you want to chang
 - **Season results:** `season.html`, and the stats strip on `index.html`.
 
 `data-split` gives the letter-by-letter headline animation, `data-count="238"` counts up to that number, and `<span class="tape">text</span>` is a handwritten tape label.
+
+## The outreach map
+
+Zoomed out, the map is our own land shapes (`assets/data/reach-land.json`). Zoomed in, a real street map fades in under the pins, down to single buildings. The streets are OpenStreetMap data from OpenFreeMap (free, no key or account), drawn by MapLibre in the site's colours. Both load only when someone zooms in. The credit line in the corner is required by the licence, so keep it.
+
+If OpenFreeMap is down or the device can't draw it, the map falls back to the land shapes and stops zooming earlier. Country borders are left off the street layer on purpose, because OpenStreetMap doesn't draw India's official ones. Colours are in `C` at the top of `streets.js`; zoom limits are the `STREETS_` lines in `reach.js`.
 
 ## Graphics levels
 

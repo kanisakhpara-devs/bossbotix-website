@@ -371,12 +371,17 @@ h1, h2, h3 { font-family: var(--cond); font-weight: 800; line-height: 0.95; marg
 .rm-chip.k-m { background: var(--tape); }
 .rm-chip.k-w { background: var(--steel); }
 .reach-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: stretch; }
-.rm-map { position: relative; aspect-ratio: 1000 / 470; background: #eef1f4; border-radius: 4px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.rm-map { position: relative; aspect-ratio: 1000 / 470; background: #bfd3e6; border-radius: 4px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .rm-map.zoomed { touch-action: none; }
+.rm-streets { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.rm-streets canvas { position: absolute; left: 0; top: 0; }
+.rm-credit { position: absolute; left: 0; bottom: 0; margin: 0; padding: 2px 8px; background: rgba(255, 255, 255, 0.82); font-size: 11px; line-height: 1.5; border-radius: 0 4px 0 0; }
+.rm-credit a { color: var(--steel); text-decoration: none; }
+.rm-credit a:hover { text-decoration: underline; }
 .rm-map svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; outline: none; }
 .rm-map.dragging svg { cursor: grabbing; }
 .rm-map svg:focus-visible { box-shadow: inset 0 0 0 3px var(--plate); }
-.rm-land { fill: #d3d7dc; stroke: #f7f8fa; stroke-width: 0.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity 0.4s; }
+.rm-land { fill: #eceef0; stroke: #a9bdd1; stroke-width: 0.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity 0.4s; }
 .rm-map.ready .rm-land { opacity: 1; }
 .rm-pin { cursor: pointer; outline: none; }
 .rm-hit { fill: transparent; }
@@ -391,7 +396,7 @@ h1, h2, h3 { font-family: var(--cond); font-weight: 800; line-height: 0.95; marg
 .rm-group text { font: 700 12px var(--sans); fill: var(--steel); pointer-events: none; }
 .rm-pin:hover .rm-head, .rm-pin:hover .rm-eye, .rm-pin.on .rm-head, .rm-pin.on .rm-eye, .rm-pin:focus-visible .rm-head, .rm-pin:focus-visible .rm-eye { transform: scale(1.25); }
 .rm-pin:focus-visible .rm-head { stroke: var(--plate); stroke-width: 2.6; }
-.rm-controls { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+.rm-controls { position: absolute; right: 12px; bottom: 28px; display: flex; gap: 6px; }
 .rm-controls button { font: 600 15px var(--sans); min-width: 38px; height: 38px; padding: 0 10px; border: 2px solid var(--steel); border-radius: 999px; background: var(--paper); color: var(--steel); cursor: pointer; }
 .rm-controls button:not(.rm-text) { font-size: 22px; line-height: 1; padding: 0; }
 .rm-controls button:hover { background: var(--steel); color: var(--paper); }

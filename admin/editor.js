@@ -624,6 +624,7 @@
     if (!pinMap) {
       const mod = await import("/assets/js/reach.js");
       pinMap = mod.createMap($("pin-map"), {
+        fallbackZoom: 1500, // without the street map, still zoom in far enough to place pins
         draggable: (p) => p === draft,
         onSelect: (p, list) => { if (draft) return; if (p) editPin(pinList.find((x) => x.id === p.id)); else if (list) $("pin-list").querySelector(`[data-id="${list[0].id}"]`)?.scrollIntoView({ block: "center" }); },
         onDrag: () => {},
@@ -679,7 +680,7 @@
     $("pin-date").value = draft.date || "";
     draftStart = fresh ? "" : pinJSON(draft);
     renderPins();
-    pinMap.focus(draft.lat, draft.lon, 60);
+    pinMap.focus(draft.lat, draft.lon, 14);
     (fresh ? $("pin-name") : $("pin-name")).focus({ preventScroll: true });
   }
   function readForm() {
@@ -753,16 +754,22 @@
         out.hidden = true;
         if (inputId === "pin-search-new") {
           editPin({ id: "p" + Date.now().toString(36), k: "", name: "", place: placeName(f), date: "", lat, lon }, true);
-          pinMap.focus(lat, lon, 160);
+          pinMap.focus(lat, lon, zoomFor(f));
         } else {
           readForm();
           draft.lat = lat; draft.lon = lon;
           $("pin-place").value = draft.place = placeName(f);
           renderPins();
-          pinMap.focus(lat, lon, 160);
+          pinMap.focus(lat, lon, zoomFor(f));
         }
       };
     } catch { out.innerHTML = '<li class="error">The place search isn\'t answering. Wait a few seconds and try again.</li>'; }
+  }
+  // How far to zoom for a search result: close for an address, wider for a whole city
+  function zoomFor(f) {
+    const [s, n, w, e] = (f.boundingbox || []).map(Number);
+    const size = Math.max(n - s, e - w);
+    return size > 0 ? Math.max(10, Math.min(16, Math.log2(420 / size))) : 14;
   }
   // A short place name for visitors: "Pune", "Matunga, Mumbai", "Astana, Kazakhstan", "Fremont, California, USA"
   function placeName(f) {

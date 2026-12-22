@@ -9,15 +9,6 @@
   "lon": 73.857
  },
  {
-  "id": "p2",
-  "k": "c",
-  "name": "CuriousCity 20872",
-  "place": "Mumbai",
-  "date": "",
-  "lat": 19.076,
-  "lon": 72.878
- },
- {
   "id": "p3",
   "k": "c",
   "name": "Ro2D2",
@@ -57,19 +48,19 @@
   "id": "p7",
   "k": "w",
   "name": "Mistletoe Magic",
-  "place": "Matunga, Mumbai",
+  "place": "Matunga East, Mumbai",
   "date": "13 Dec 2026",
-  "lat": 19.027,
-  "lon": 72.855
+  "lat": 19.02532,
+  "lon": 72.85764
  },
  {
   "id": "pmxu2ycho",
   "k": "c",
   "name": "FTC Sigma #20890",
-  "place": "Mumbai",
+  "place": "Andheri East, Mumbai",
   "date": "18 Nov 2026",
-  "lat": 19.055,
-  "lon": 72.8692
+  "lat": 19.1002,
+  "lon": 72.84571
  },
  {
   "id": "pmxwxqvg8",
@@ -79,5 +70,23 @@
   "date": "20 Dec 2026",
   "lat": 20.01125,
   "lon": 73.79024
+ },
+ {
+  "id": "pmxyaeaom",
+  "k": "c",
+  "name": "Team Enbyten 18522",
+  "place": "Largo, Florida, USA",
+  "date": "19 Dec 2026",
+  "lat": 27.90947,
+  "lon": -82.78732
+ },
+ {
+  "id": "pmxyaj4av",
+  "k": "c",
+  "name": "Team Envision 38833",
+  "place": "Viman Nagar, Pune",
+  "date": "22 Dec 2026",
+  "lat": 18.58485,
+  "lon": 73.91961
  }
 ]

@@ -16,3 +16,5 @@
 The script sorts every part into drive, chassis, turret, shooter, vision, intake, electronics or battery, using the part name (Limelight, Control Hub, 6inchBearing, Tread...) and its position (anything above the turret bearing is shooter, the front section is intake, and so on). The rules are in the `classify` function in `tools/process-model.mjs`. If you rename or move things in CAD and a part lands in the wrong group, adjust that function.
 
 How far each group flies apart is set by `OFFSETS` near the top of `assets/js/robot3d.js` (x = sideways, y = up, z = towards the intake).
+
+The outer aluminium plates (left, right, back, top) and the two small turret gears are cut out of the chassis when the page loads, not in the file. Their positions are in `PLATES` and `PINIONS` in `robot3d.js`, in inches from the middle of the robot. If those parts move in CAD, update the numbers there.

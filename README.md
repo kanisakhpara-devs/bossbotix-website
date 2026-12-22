@@ -134,7 +134,7 @@ Every shot is one line in `KEYS` in `assets/js/home.js`: `p` is how far down the
 
 ## The 3D robot
 
-The real Apotheosis assembly ("Iteration 3 Copy 1" in the Bot_CAD (3&4) Onshape document), 15 × 12 in. Colours were chosen part by part (`COLOURS` in `robot3d.js`). The 2 mm plate in front of each number plate is clear polycarbonate, with a crisp "33829" decal on the plate itself. The computer copy had a very light cleanup pass that only removes triangles changing the surface by under about 0.1 mm, to fit Cloudflare's 25 MiB file limit.
+The real Apotheosis assembly ("Iteration 3 Copy 1" in the Bot_CAD (3&4) Onshape document), 12 × 17 in. Colours were chosen part by part (`COLOURS` in `robot3d.js`). The 2 mm plate in front of each number plate is clear polycarbonate, with a crisp "33829" decal on the plate itself. The computer copy had a very light cleanup pass that only removes triangles changing the surface by under about 0.1 mm, to fit Cloudflare's 25 MiB file limit.
 
 ## One-time setup
 

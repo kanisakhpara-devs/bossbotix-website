@@ -51,13 +51,15 @@ function init() {
       const placed = items.map((it, i) => {
         const pt = vis > 0.01 ? project(it.id) : null;
         if (!pt) return null;
-        const right = pt.x > w * 0.5;
+        // stay on the same side until the part is clearly past the middle, so a label can't flicker across
+        if (it.right === undefined || Math.abs(pt.x - w * 0.5) > 40 || vis < 0.05) it.right = pt.x > w * 0.5;
+        const right = it.right;
         const dx = (right ? 1 : -1) * (wide() ? 110 : 40);
         const dy = -36 - (i % 3) * 14;
         return { it, i, pt, right, lx: pt.x + dx, ly: pt.y + dy };
       });
       // then push apart labels on the same side so no two tapes overlap
-      const GAP = 34;
+      const GAP = wide() ? 58 : 38;
       for (const side of [true, false]) {
         const col = placed.filter((p) => p && p.right === side).sort((a, b) => a.ly - b.ly);
         for (let k = 1; k < col.length; k++) if (col[k].ly - col[k - 1].ly < GAP) col[k].ly = col[k - 1].ly + GAP;
@@ -65,7 +67,12 @@ function init() {
       placed.forEach((p, i) => {
         const it = items[i];
         if (!p) { it.el.style.opacity = 0; it.path.style.opacity = 0; it.dot.style.opacity = 0; return; }
-        const { pt, right, lx, ly } = p;
+        const { pt, right } = p;
+        // glide to the new spot instead of jumping when two labels swap places
+        const f = vis < 0.05 || it.dx === undefined ? 1 : 0.18;
+        it.dx = (it.dx ?? 0) + (p.lx - pt.x - (it.dx ?? 0)) * f;
+        it.dy = (it.dy ?? 0) + (p.ly - pt.y - (it.dy ?? 0)) * f;
+        const lx = pt.x + it.dx, ly = pt.y + it.dy;
         const elW = it.el.offsetWidth;
         const x0 = Math.max(10, Math.min(w - elW - 10, right ? lx : lx - elW));
         it.el.style.transform = `translate(${x0}px, ${ly - 18}px)`;

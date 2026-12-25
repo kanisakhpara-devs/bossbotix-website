@@ -418,7 +418,7 @@ h1, h2, h3 { font-family: var(--cond); font-weight: 800; line-height: 0.95; marg
 }
 
 /* ---------- Home: the note after the film (assets/js/note.js) ---------- */
-.note { position: fixed; right: clamp(16px, 3vw, 40px); bottom: clamp(16px, 3vw, 36px); z-index: 60; width: min(320px, calc(100vw - 32px)); filter: drop-shadow(0 14px 18px rgba(42, 46, 51, 0.32)); }
+.note { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: 60; width: min(320px, calc(100vw - 32px)); filter: drop-shadow(0 14px 18px rgba(42, 46, 51, 0.32)); }
 .note[hidden] { display: none; }
 .note-sheet, .note-back {
   --rule: 32px;

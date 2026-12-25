@@ -20,7 +20,7 @@
     note.hidden = false;
     open = true;
     if (reduced) gsap.set(note, { rotation: -2 });
-    else gsap.fromTo(note, { y: innerHeight * 0.7, rotation: 10 }, { y: 0, rotation: -2, duration: 0.9, ease: "back.out(1.2)" });
+    else gsap.fromTo(note, { y: innerHeight, rotation: 10 }, { y: 0, rotation: -2, duration: 0.9, ease: "back.out(1.2)" });
   }
   function close() {
     if (!open) return;

@@ -416,3 +416,36 @@ h1, h2, h3 { font-family: var(--cond); font-weight: 800; line-height: 0.95; marg
   .rm-map { aspect-ratio: 4 / 3.4; }
   .rm-detail { padding: 18px 20px; }
 }
+
+/* ---------- Home: the note after the film (assets/js/note.js) ---------- */
+.note { position: fixed; right: clamp(16px, 3vw, 40px); bottom: clamp(16px, 3vw, 36px); z-index: 60; width: min(320px, calc(100vw - 32px)); filter: drop-shadow(0 14px 18px rgba(42, 46, 51, 0.32)); }
+.note[hidden] { display: none; }
+.note-sheet, .note-back {
+  --rule: 32px;
+  background:
+    linear-gradient(90deg, transparent 38px, #e58a8a 38px 40px, transparent 40px),
+    linear-gradient(transparent calc(var(--rule) - 1px), #b5cbe6 calc(var(--rule) - 1px)) 0 14px / 100% var(--rule),
+    #fdfcf5;
+}
+.note-sheet { position: relative; min-height: 398px; padding: 46px 18px 20px 52px; font-family: var(--marker); font-size: 18px; line-height: var(--rule); color: var(--plate-dark); }
+.note-sheet h2 { font: 400 29px/32px var(--marker); letter-spacing: 0; }
+.note-sheet p { margin: 0 0 var(--rule); }
+.note-sheet .note-visit { margin: 0; font-size: 15px; }
+.note-sheet .note-more { display: inline-block; color: var(--plate-dark); font-size: 22px; }
+.note-sheet a:hover { color: var(--plate); }
+.note-close { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #c0392b; font: 400 26px/44px var(--marker); cursor: pointer; }
+.note-close:hover { transform: rotate(-8deg) scale(1.15); }
+.note-plane { position: fixed; z-index: 140; pointer-events: none; perspective: 1100px; filter: drop-shadow(0 14px 14px rgba(42, 46, 51, 0.3)); }
+.note-body, .note-body > div { position: absolute; inset: 0; transform-style: preserve-3d; }
+.note-body > div { transform-origin: 50% 0; }
+.note-body .note-sheet, .note-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.note-back { transform: rotateY(180deg); }
+.note-body .note-sheet::after, .note-back::after { content: ""; position: absolute; inset: 0; background: #1d2b4a; opacity: var(--shade, 0); }
+@media (max-height: 480px) {
+  /* phones held sideways: a smaller sheet, so the X stays on screen */
+  .note-sheet, .note-back { --rule: 23px; }
+  .note-sheet { min-height: 0; padding: 37px 14px 12px 50px; font-size: 14px; }
+  .note-sheet h2 { font-size: 21px; line-height: 23px; }
+  .note-sheet .note-more { font-size: 18px; }
+  .note-sheet .note-visit { font-size: 13px; }
+}

@@ -14,6 +14,7 @@ import { DurableObject } from "cloudflare:workers";
 //   POST /admin/api/upload   add an image to assets/img/uploads/
 //   GET  /admin/api/pins     the outreach map pins
 //   PUT  /admin/api/pins     save all the pins       (everyone)
+//   GET  /admin/api/downloads  how often the BossingYourBot installer was downloaded (everyone)
 //   POST /admin/api/ping     "I'm here, on this screen" (everyone, every minute)
 //   POST /admin/api/leave    "I closed the editor"
 //   GET  /admin/api/online   who is online now and when everyone was last on (owners only)
@@ -106,6 +107,7 @@ async function api(request, env, url) {
 
   if (route === "news") return news(request, env, url, user);
   if (route === "pins") return pinsRoute(request, env, user);
+  if (route === "downloads") return json(await downloads(env));
   if (route === "page" && !full) return json({ error: "Your login can write news and edit the outreach map. Ask Kanishq, Rishi or Jaden to change other pages." }, 403);
 
   if (route === "page" && method === "GET") {
@@ -324,9 +326,8 @@ async function readSession(request, env) {
 
 /* ---------- GitHub ---------- */
 function gh(env, path, init = {}) { return ghRepo(env, `contents/${path}`, init); }
-function ghRepo(env, sub, init = {}) {
+function ghRepo(env, sub, init = {}, repo = env.GITHUB_REPO || "kanisakhpara-devs/bossbotix-website") {
   if (!env.GITHUB_TOKEN) throw httpError(500, "The editor isn't set up yet (GITHUB_TOKEN is missing).");
-  const repo = env.GITHUB_REPO || "kanisakhpara-devs/bossbotix-website";
   const api = env.GITHUB_API || "https://api.github.com"; // GITHUB_API only for local testing
   return fetch(`${api}/repos/${repo}/${sub}`, {
     ...init,
@@ -371,6 +372,17 @@ async function activity(env) {
     if (viaEditor) what = what.replace(/\s*\([^()]*\)\s*$/, ""); // drop the "(Name)" the editor adds
     return { who, what, at: Date.parse((viaEditor ? cm.committer : cm.author)?.date || cm.committer?.date || "") || null, via: viaEditor ? "editor" : "github", url: c.html_url || "" };
   });
+}
+
+/* ---------- BossingYourBot downloads: GitHub counts them for every release ---------- */
+async function downloads(env) {
+  const r = await ghRepo(env, "releases?per_page=100", {}, "kanisakhpara-devs/BossingYourBot");
+  if (!r.ok) throw httpError(502, `Couldn't read the download count from GitHub (${r.status}).`);
+  const versions = (await r.json()).filter((v) => !v.draft).map((v) => ({
+    version: v.tag_name,
+    count: v.assets.filter((a) => a.name.endsWith(".exe")).reduce((n, a) => n + a.download_count, 0),
+  }));
+  return { total: versions.reduce((n, v) => n + v.count, 0), latest: versions[0] || null };
 }
 
 /* ---------- who's online ---------- */

@@ -66,7 +66,7 @@ a.widget:hover, a.widget:focus-visible { border-color: var(--plate); transform: 
 .w-title { font: 800 34px/1 "Barlow Condensed", sans-serif; }
 .w-meta { color: var(--soft); font-size: 16px; line-height: 1.4; }
 .w-go { margin-top: auto; padding-top: 14px; color: var(--plate); font-weight: 600; }
-.pages-widget { grid-column: 1 / -1; min-height: 0; }
+.wide-widget { grid-column: 1 / -1; min-height: 0; }
 .page-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .chip { border: 2px solid var(--steel); border-radius: 999px; padding: 6px 14px; color: var(--steel); text-decoration: none; font-weight: 600; font-size: 16px; }
 .chip:hover, .chip:focus-visible { background: var(--steel); color: #fff; }

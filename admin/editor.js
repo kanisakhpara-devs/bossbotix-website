@@ -176,6 +176,7 @@
     fillWidgets();
     loadNews().then(fillWidgets).catch(() => {});
     loadPins().then(fillWidgets).catch(() => {});
+    loadDownloads();
     clearInterval(dashTimer);
     if (boss()) {
       loadOnline(); loadActivity();
@@ -208,6 +209,13 @@
   }
   const mins = (a, b) => { const m = Math.max(1, Math.round((b - a) / 60e3)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 
+  async function loadDownloads() {
+    const meta = $("w-downloads-meta");
+    try {
+      const { total, latest } = await call("downloads");
+      meta.textContent = latest ? `${total} download${total === 1 ? "" : "s"}${latest.count < total ? `, ${latest.count} of them the newest version (${latest.version})` : ` of ${latest.version}`}` : "No version has been released yet.";
+    } catch (err) { meta.textContent = err.message; }
+  }
   async function loadOnline() {
     try {
       const r = await call("online");

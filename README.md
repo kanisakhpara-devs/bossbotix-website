@@ -20,7 +20,7 @@ Team website for BossBotix, FTC #33829. Plain HTML, CSS and JavaScript with no b
 | `assets/js/quality.js` | Picks low / medium / high / ultra graphics for each visitor's device |
 | `assets/js/wear.js` | The surface wear shader (brushed aluminium, powder coat, scratches) for high and ultra |
 | `assets/js/home.js` | The home page film: the `KEYS` shot list |
-| `assets/js/note.js` | The handwritten "our app has launched" note after the film, and the paper plane it folds into. To see it again after closing it, delete `bbx-note-app` from the browser's local storage |
+| `assets/js/strip.js` | The yellow tape strip across the top of the home page that announces BossingYourBot. To see it again after closing it, delete `bbx-app-strip` from the browser's local storage |
 | `assets/js/viewer.js` | Robot page viewer controls |
 | `assets/js/reach.js` | The outreach map: pins, dragging, zooming |
 | `assets/js/streets.js` | The street layer of that map: colours, roads, names |

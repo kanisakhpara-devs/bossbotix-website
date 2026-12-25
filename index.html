@@ -31,10 +31,17 @@
 <script defer src="assets/vendor/ScrollTrigger.min.js"></script>
 <script defer src="assets/vendor/lenis.min.js"></script>
 <script defer src="assets/js/site.js"></script>
-<script defer src="assets/js/note.js"></script>
+<script defer src="assets/js/strip.js"></script>
 <script type="module" src="assets/js/home.js"></script>
 </head>
 <body>
+<aside class="strip" aria-label="BossingYourBot launch" hidden>
+  <div class="strip-tape">
+    <a href="https://bossingyourbot.bossbotix.org" target="_blank" rel="noopener"><span>Our app is out!</span> <span class="strip-wide">BossingYourBot, a free BIOBUZZ simulator.</span> <u>Learn more</u> <span class="strip-url">bossingyourbot.bossbotix.org</span></a>
+    <button class="strip-close" type="button" aria-label="Close">X</button>
+  </div>
+  <div class="strip-flap" aria-hidden="true"></div>
+</aside>
 <header class="site-header">
   <div class="wrap">
     <a class="brand" href="index.html" aria-label="BossBotix home"><img src="assets/img/lockup-header.svg" alt="BossBotix" width="128" height="48"></a>
@@ -160,14 +167,5 @@
     </div>
   </div>
 </footer>
-<aside class="note" aria-labelledby="note-title" hidden>
-  <div class="note-sheet">
-    <button class="note-close" type="button" aria-label="Close this note">X</button>
-    <h2 id="note-title">Our app has launched!</h2>
-    <p>BossingYourBot lets you drive a robot on the BIOBUZZ field. It's free.</p>
-    <p><a class="note-more" href="https://bossingyourbot.bossbotix.org" target="_blank" rel="noopener">Learn more</a></p>
-    <p class="note-visit">Or visit<br><a href="https://bossingyourbot.bossbotix.org" target="_blank" rel="noopener">bossingyourbot.<wbr>bossbotix.org</a></p>
-  </div>
-</aside>
 </body>
 </html>

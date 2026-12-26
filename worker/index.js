@@ -15,10 +15,15 @@ import { DurableObject } from "cloudflare:workers";
 //   GET  /admin/api/pins     the outreach map pins
 //   PUT  /admin/api/pins     save all the pins       (everyone)
 //   GET  /admin/api/downloads  how often the BossingYourBot installer was downloaded (everyone)
+//   GET  /admin/api/cities   cities BossingYourBot users sent, waiting for a pin (full access only)
+//   DELETE /admin/api/cities?id=...  drop one without a pin                      (full access only)
 //   POST /admin/api/ping     "I'm here, on this screen" (everyone, every minute)
 //   POST /admin/api/leave    "I closed the editor"
 //   GET  /admin/api/online   who is online now and when everyone was last on (owners only)
 //   GET  /admin/api/activity who changed what and when, from GitHub's history (owners only)
+//
+// And one address anyone can use:
+//   POST /api/city           {"city","from"} from the BossingYourBot download page ("web") or the app ("app")
 //
 // Access: OWNERS (Kanishq, Rishi) can do everything, including seeing who's online and the
 // change history. PAGE_EDITORS (the owners plus Jaden) can also edit whole pages. Everyone else
@@ -46,6 +51,7 @@ const enc = new TextEncoder();
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/city") return cityRoute(request, env);
     if (!url.pathname.startsWith("/admin/api/")) return env.ASSETS.fetch(request);
     try {
       return await api(request, env, url);
@@ -106,8 +112,13 @@ async function api(request, env, url) {
   if (route === "activity") return json({ changes: await activity(env) });
 
   if (route === "news") return news(request, env, url, user);
-  if (route === "pins") return pinsRoute(request, env, user);
+  if (route === "pins") return pinsRoute(request, env, user, full);
   if (route === "downloads") return json(await downloads(env));
+  if (route === "cities") {
+    if (!full) return json({ error: "Only Kanishq, Rishi and Jaden can see this." }, 403);
+    if (method === "GET") return json(await cities(env).list());
+    if (method === "DELETE") { await cities(env).remove(Number(url.searchParams.get("id"))); return json({ ok: true }); }
+  }
   if (route === "page" && !full) return json({ error: "Your login can write news and edit the outreach map. Ask Kanishq, Rishi or Jaden to change other pages." }, 403);
 
   if (route === "page" && method === "GET") {
@@ -146,18 +157,18 @@ async function api(request, env, url) {
 
 /* ---------- outreach map pins ---------- */
 const PINS_FILE = "assets/data/reach-pins.json";
-async function pinsRoute(request, env, user) {
+async function pinsRoute(request, env, user, full) {
   const file = await ghGet(env, PINS_FILE);
   if (request.method === "GET") return json({ pins: JSON.parse(file.text || "[]"), sha: file.sha });
   if (request.method !== "PUT") throw httpError(405, "Not allowed.");
   const body = await request.json().catch(() => ({}));
   if (body.sha && body.sha !== file.sha) throw httpError(409, "Someone else changed the map while you were editing. Reload the page and make your change again.");
-  if (!Array.isArray(body.pins) || body.pins.length > 500) throw httpError(400, "Those pins can't be saved.");
+  if (!Array.isArray(body.pins) || body.pins.length > 3000) throw httpError(400, "Those pins can't be saved.");
   const text = (v, max) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
   const seen = new Set();
   const pins = body.pins.map((p, i) => {
     const lat = Number(p.lat), lon = Number(p.lon);
-    if (!["c", "m", "w"].includes(p.k)) throw httpError(400, `Pin ${i + 1} needs a type.`);
+    if (!["c", "m", "w", "a"].includes(p.k)) throw httpError(400, `Pin ${i + 1} needs a type.`);
     if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw httpError(400, `Pin ${i + 1} has no place on the map.`);
     const name = text(p.name, 80);
     if (!name) throw httpError(400, `Pin ${i + 1} needs a name.`);
@@ -168,7 +179,43 @@ async function pinsRoute(request, env, user) {
   });
   const what = text(body.message, 120) || "Update the outreach map";
   const saved = await ghPut(env, PINS_FILE, b64encodeText(JSON.stringify(pins, null, 1) + "\n"), `${what} (${user})`, file.sha, user);
+  // this pin came from the queue of app users: tick that person off
+  if (full && body.city) await cities(env).remove(Number(body.city));
   return json({ ok: true, pins, sha: saved.content.sha });
+}
+
+/* ---------- cities of BossingYourBot users ---------- */
+// Holds only what someone typed, where they typed it and when. No name, no address, nothing about their computer.
+function cities(env) { return env.CITIES.get(env.CITIES.idFromName("queue")); }
+async function cityRoute(request, env) {
+  // the download page and the app are on other addresses; nothing here uses cookies
+  const open = { "Access-Control-Allow-Origin": "*" };
+  if (request.method !== "POST") return json({ error: "Not allowed." }, 405, open);
+  const { success } = await env.CITY_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") || "none" });
+  if (!success) return json({ error: "Too many at once. Try again in a minute." }, 429, open);
+  const text = await request.text();
+  let body = null;
+  try { body = text.length < 1000 && JSON.parse(text); } catch {}
+  const city = String(body?.city ?? "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!/\p{L}[\p{L}\p{M}]/u.test(city)) return json({ error: "Type the name of your city." }, 400, open);
+  const saved = await cities(env).add(city, body.from === "app" ? "app" : "web");
+  return saved ? json({ ok: true }, 200, open) : json({ error: "The list is full right now." }, 503, open);
+}
+export class Cities extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS queue (id INTEGER PRIMARY KEY AUTOINCREMENT, city TEXT NOT NULL, via TEXT NOT NULL, at INTEGER NOT NULL)");
+  }
+  waiting() { return this.sql.exec("SELECT COUNT(*) AS n FROM queue").one().n; }
+  add(city, via) {
+    if (this.waiting() >= 5000) return false; // someone is flooding it
+    this.sql.exec("INSERT INTO queue (city, via, at) VALUES (?, ?, ?)", city, via, Date.now());
+    return true;
+  }
+  // oldest first
+  list() { return { waiting: this.waiting(), cities: this.sql.exec("SELECT * FROM queue ORDER BY id LIMIT 200").toArray() }; }
+  remove(id) { this.sql.exec("DELETE FROM queue WHERE id = ?", id); }
 }
 
 /* ---------- news posts ---------- */

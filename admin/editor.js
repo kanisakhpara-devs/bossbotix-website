@@ -1,6 +1,6 @@
 // BossBotix website editor.
 // Everyone: a dashboard with News and Outreach map; write news with a simple form, edit map pins.
-// Kanishq, Rishi and Jaden ("all" access): also edit any page Word-style.
+// Kanishq, Rishi and Jaden ("all" access): also edit any page Word-style, and put new app users on the map.
 // Kanishq and Rishi (owners): also see who's online and who changed what.
 // Saving commits to GitHub through the site's worker; Cloudflare redeploys in about a minute.
 (function () {
@@ -141,7 +141,7 @@
   $("logout").addEventListener("click", () => leaveTo(async () => {
     await call("leave", { method: "POST" }).catch(() => {});
     await call("logout", { method: "POST" }).catch(() => {});
-    me = null; route = null; news = null; pins = null;
+    me = null; route = null; news = null; pins = null; cities = null;
     history.replaceState(null, "", location.pathname);
     showLogin();
   }));
@@ -150,7 +150,7 @@
     me = await call("me");
     $("who").textContent = `Logged in as ${me.user}`;
     $("hello").textContent = `Hi ${me.user}`;
-    $("w-pages").hidden = !owner();
+    $("w-pages").hidden = $("w-cities").hidden = $("city-queue").hidden = !owner();
     $("owner-panels").hidden = !boss();
     $("page-chips").innerHTML = (me.pages || []).map((p) => `<a class="chip" href="#pages/${p}">${esc(PAGE_NAMES[p] || p)}</a>`).join("");
     route = null;
@@ -162,7 +162,25 @@
   let news = null, pins = null; // { posts } and { pins, sha }, refreshed in the background
   function loadNews() { return call("news").then((r) => (news = r)); }
   function loadPins() { return call("pins").then((r) => (pins = r)); }
+  // cities that BossingYourBot users sent and nobody has put on the map yet, oldest first
+  let cities = null; // { waiting, cities: [{ id, city, via, at }] }
+  async function loadCities() {
+    if (!owner()) return;
+    try { cities = await call("cities"); renderCities(); }
+    catch (err) { if (!cities) $("w-cities-meta").textContent = err.message; }
+  }
+  function renderCities() {
+    const { waiting, cities: list } = cities;
+    $("w-cities-meta").textContent = waiting ? `${waiting} waiting. First in line: ${list[0].city}` : "Nobody is waiting. New ones show up here.";
+    $("city-count").textContent = waiting ? `(${waiting})` : "";
+    $("city-list").innerHTML = list.length ? list.map((c) => `
+      <li>
+        <button type="button" class="city" data-city="${c.id}"><span><span class="t">${esc(c.city)}</span><br><span class="d">${c.via === "app" ? "Asked in the app" : "Download page"}, ${ago(c.at)}</span></span></button>
+        <button type="button" class="link-btn danger" data-city-del="${c.id}" aria-label="Remove ${esc(c.city)}">Remove</button>
+      </li>`).join("") : '<li class="muted">Nobody is waiting.</li>';
+  }
   function prefetch() {
+    loadCities();
     loadNews().then(fillWidgets).catch(() => {});
     loadPins().then(fillWidgets).catch(() => {});
     import("/assets/js/reach.js").catch(() => {}); // the map code, so the map screen opens without waiting
@@ -177,6 +195,7 @@
     loadNews().then(fillWidgets).catch(() => {});
     loadPins().then(fillWidgets).catch(() => {});
     loadDownloads();
+    loadCities();
     clearInterval(dashTimer);
     if (boss()) {
       loadOnline(); loadActivity();
@@ -189,10 +208,10 @@
       $("w-news-meta").textContent = n ? `${n} post${n === 1 ? "" : "s"}. Latest: "${last.title}", ${niceDate(last.date)}` : "No posts yet. Write the first one!";
     }
     if (pins) {
-      const n = pins.pins.length, counts = { c: 0, m: 0, w: 0 };
+      const n = pins.pins.length, counts = { c: 0, m: 0, w: 0, a: 0 };
       pins.pins.forEach((p) => counts[p.k]++);
       const many = (k, one, more) => `${k} ${k === 1 ? one : more}`;
-      $("w-map-meta").textContent = `${many(n, "pin", "pins")}: ${many(counts.c, "team connect", "team connects")}, ${counts.m} mentored, ${many(counts.w, "workshop or visit", "workshops and visits")}`;
+      $("w-map-meta").textContent = `${many(n, "pin", "pins")}: ${many(counts.c, "team connect", "team connects")}, ${counts.m} mentored, ${many(counts.w, "workshop or visit", "workshops and visits")}, ${many(counts.a, "app download", "app downloads")}`;
     }
   }
 
@@ -621,14 +640,16 @@
   addEventListener("beforeunload", (e) => { if (pageDirty) { e.preventDefault(); e.returnValue = ""; } });
 
   /* ---------- outreach map pins (everyone) ---------- */
-  const KIND_NAMES = { c: "Team connect", m: "Team we mentored", w: "Workshop or visit" };
+  const KIND_NAMES = { c: "Team connect", m: "Team we mentored", w: "Workshop or visit", a: "App download" };
   let pinMap = null, pinList = [], pinSha = null, draft = null, draftStart = "";
+  let draftCity = null; // the app user this new pin is for, ticked off when it is saved
   const pinJSON = (p) => JSON.stringify(p && { k: p.k, name: p.name, place: p.place, date: p.date, lat: p.lat, lon: p.lon });
   const pinDirty = () => !!draft && pinJSON(readForm()) !== draftStart;
 
   async function openPins() {
     show("pins");
     showPinList();
+    loadCities();
     if (!pinMap) {
       const mod = await import("/assets/js/reach.js");
       pinMap = mod.createMap($("pin-map"), {
@@ -650,7 +671,7 @@
   function renderPins() {
     pinMap.setPins(draft ? [...pinList.filter((p) => p.id !== draft.id), draft] : pinList);
     if (draft) return;
-    const order = { c: 0, m: 1, w: 2 };
+    const order = { c: 0, m: 1, w: 2, a: 3 };
     const sorted = pinList.slice().sort((a, b) => order[a.k] - order[b.k] || a.name.localeCompare(b.name));
     $("pin-list").innerHTML = sorted.length ? sorted.map((p) => `
       <li class="item" data-id="${esc(p.id)}">
@@ -663,7 +684,7 @@
       </li>`).join("") : '<li class="muted">No pins yet. Search for a place above to add the first one.</li>';
   }
   function showPinList() {
-    draft = null;
+    draft = draftCity = null;
     $("pin-list-view").hidden = false; $("pin-form-view").hidden = true;
     $("results-new").hidden = true; $("pin-search-new").value = "";
     if (pinMap) renderPins();
@@ -674,8 +695,33 @@
     if (del) removePin(pinList.find((p) => p.id === del.dataset.pinDel), del);
   });
 
-  function editPin(p, fresh) {
-    draft = { ...p };
+  // One click on an app user: find their city and fill in the pin, ready to check and save
+  $("city-list").addEventListener("click", async (e) => {
+    const add = e.target.closest("[data-city]"), del = e.target.closest("[data-city-del]");
+    const c = cities.cities.find((x) => x.id === Number(add?.dataset.city || del?.dataset.cityDel));
+    if (!c) return;
+    if (del) {
+      if (!(await ask("Remove this one?", `<p><b>${esc(c.city)}</b> will leave the list without a pin. Use this for jokes and typos.</p>`, "Remove", "Keep it"))) return;
+      try { await call("cities?id=" + c.id, { method: "DELETE" }); await loadCities(); }
+      catch (err) { ask("Couldn't remove it", `<p>${esc(err.message)}</p>`, "OK", ""); }
+      return;
+    }
+    add.disabled = true;
+    const f = (await findPlaces(c.city).catch(() => []))[0];
+    add.disabled = false;
+    if ($("pins").hidden || draft) return; // they went somewhere else while it searched
+    const d = new Date(c.at);
+    const pin = { id: "p" + Date.now().toString(36), k: "a", name: "App download", place: f ? placeName(f) : "", date: `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, lat: f ? +(+f.lat).toFixed(5) : 20, lon: f ? +(+f.lon).toFixed(5) : 78 };
+    editPin(pin, true, c);
+    if (f) pinMap.focus(pin.lat, pin.lon, zoomFor(f)); else { pinMap.world(); $("pin-search-move").value = c.city; }
+    $("pin-from").innerHTML = `They typed: <b>${esc(c.city)}</b><br>${f ? `We found: ${esc(f.display_name)}<br><button type="button" class="primary">Looks right, add it</button>` : "We couldn't find that. Search for a place nearby in step 1, or cancel and remove it."}`;
+  });
+
+  $("pin-from").addEventListener("click", (e) => { if (e.target.closest("button")) $("pin-save").click(); }); // saves without scrolling down
+
+  function editPin(p, fresh, city = null) {
+    draft = { ...p }; draftCity = city;
+    $("pin-from").hidden = !city;
     $("pin-form-title").textContent = fresh ? "New pin" : "Edit pin";
     $("pin-save").textContent = fresh ? "Add pin to the map" : "Save changes";
     $("pin-remove").hidden = !!fresh;
@@ -705,8 +751,8 @@
     showPinList();
   });
 
-  async function savePins(list, message) {
-    const r = await call("pins", { method: "PUT", body: JSON.stringify({ pins: list, sha: pinSha, message }) });
+  async function savePins(list, message, city) {
+    const r = await call("pins", { method: "PUT", body: JSON.stringify({ pins: list, sha: pinSha, message, city }) });
     pinList = r.pins; pinSha = r.sha; pins = { pins: r.pins, sha: r.sha };
   }
   $("pin-save").addEventListener("click", async () => {
@@ -720,9 +766,11 @@
     const btn = $("pin-save"), label = btn.textContent;
     btn.disabled = true; btn.textContent = "Saving…";
     try {
-      await savePins(list, `${isNew ? "Add" : "Edit"} map pin: ${d.name}`);
+      const forCity = draftCity;
+      await savePins(list, `${isNew ? "Add" : "Edit"} map pin: ${d.name}${forCity ? ", " + d.place : ""}`, forCity?.id);
       showPinList();
-      ask("Saved", `<p><b>${esc(d.name)}</b> will show on the Outreach map in about a minute.</p>`, "OK", "");
+      if (forCity) loadCities(); // straight on to the next one
+      else ask("Saved", `<p><b>${esc(d.name)}</b> will show on the Outreach map in about a minute.</p>`, "OK", "");
     } catch (err) {
       if (err.status === 409) { $("pin-error").textContent = err.message; }
       else handle(err, $("pin-error"));
@@ -741,18 +789,21 @@
 
   // Place search (OpenStreetMap). Results go in a list; picking one drops or moves the pin there.
   let lastSearch = 0;
+  async function findPlaces(q) {
+    const wait = 1100 - (Date.now() - lastSearch); // OpenStreetMap asks for at most one search a second
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastSearch = Date.now();
+    const r = await fetch("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q, format: "jsonv2", limit: "6", addressdetails: "1", "accept-language": "en" }));
+    if (!r.ok) throw new Error();
+    return r.json();
+  }
   async function searchPlaces(inputId) {
     const input = $(inputId), out = $(inputId === "pin-search-new" ? "results-new" : "results-move");
     const q = input.value.trim();
     if (q.length < 2) { input.focus(); return; }
-    const wait = 1100 - (Date.now() - lastSearch); // OpenStreetMap asks for at most one search a second
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastSearch = Date.now();
     out.hidden = false; out.innerHTML = '<li class="muted">Searching…</li>';
     try {
-      const r = await fetch("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q, format: "jsonv2", limit: "6", addressdetails: "1", "accept-language": "en" }));
-      if (!r.ok) throw new Error();
-      const found = await r.json();
+      const found = await findPlaces(q);
       if (!found.length) { out.innerHTML = '<li class="muted">Nothing found. Try a bigger place nearby, like the city, then drag the pin.</li>'; return; }
       out.innerHTML = found.map((f, i) => `<li><button type="button" data-hit="${i}"><strong>${esc(placeName(f))}</strong><span>${esc(f.display_name)}</span></button></li>`).join("");
       out.onclick = (e) => {

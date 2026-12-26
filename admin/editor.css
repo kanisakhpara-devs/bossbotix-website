@@ -208,6 +208,19 @@ a.widget:hover, a.widget:focus-visible { border-color: var(--plate); transform: 
 .rm-chip.k-c { background: var(--plate); border-color: var(--plate-dark); }
 .rm-chip.k-m { background: var(--tape); }
 .rm-chip.k-w { background: var(--steel); }
+.rm-chip.k-a { background: #2fa35a; border-color: #17663a; }
+.city-queue { display: block; }
+.city-queue h2 { margin-top: 6px; }
+.city-queue ul { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; max-height: 330px; overflow: auto; }
+.city-queue li:not(.muted):not(.error) { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; background: var(--paper); border-radius: 8px; padding-right: 10px; }
+.city-queue .city { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: center; text-align: left; background: none; border: 0; padding: 12px 14px; cursor: pointer; overflow-wrap: anywhere; }
+.city-queue .city::before { content: ""; width: 24px; height: 24px; border: 2px solid var(--steel); border-radius: 6px; }
+.city-queue .city:hover::before, .city-queue .city:focus-visible::before { content: "✓"; display: grid; place-items: center; background: #2fa35a; color: #fff; font-weight: 600; }
+.city-queue .city:disabled { opacity: 0.5; cursor: default; }
+.city-queue .t { font-weight: 600; line-height: 1.25; }
+.city-queue .d { color: var(--soft); font-size: 14px; }
+.pin-from { background: var(--paper); border-left: 6px solid #2fa35a; border-radius: 6px; padding: 10px 14px; margin: 0; overflow-wrap: anywhere; }
+.pin-from .primary { margin: 10px 0 4px; }
 .rm-map { position: relative; background: #bfd3e6; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 .rm-streets { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 .rm-streets canvas { position: absolute; left: 0; top: 0; }
@@ -228,7 +241,8 @@ a.widget:hover, a.widget:focus-visible { border-color: var(--plate); transform: 
 .rm-pin.k-m .rm-head { fill: var(--tape); }
 .rm-pin.k-m .rm-eye { fill: var(--steel); }
 .rm-pin.k-w .rm-head { fill: var(--steel); stroke: #000; }
-.rm-pin:not(.k-c):not(.k-m):not(.k-w) .rm-eye { fill: var(--steel); }
+.rm-pin.k-a .rm-head { fill: #2fa35a; stroke: #17663a; }
+.rm-pin:not(.k-c):not(.k-m):not(.k-w):not(.k-a) .rm-eye { fill: var(--steel); }
 .rm-pin.drag .rm-head { transform: scale(1.45); stroke-width: 2.4; }
 .rm-pin.drag .rm-eye { transform: scale(1.45); }
 .rm-pin.drag .rm-shadow { rx: 8; ry: 3; }

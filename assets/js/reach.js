@@ -3,9 +3,9 @@
 // Pins that would overlap merge into one numbered pin; tap it to zoom in on them.
 // Used on the Outreach page, and by the website editor (with draggable pins).
 // Pins live in assets/data/reach-pins.json: [{ id, k, name, place, date, lat, lon }]
-//   k is "c" (team connect), "m" (team we mentored) or "w" (workshop or visit)
+//   k is "c" (team connect), "m" (team we mentored), "w" (workshop or visit) or "a" (app download)
 
-export const KINDS = { c: "Team connect", m: "Team we mentored", w: "Workshop or visit" };
+export const KINDS = { c: "Team connect", m: "Team we mentored", w: "Workshop or visit", a: "App download" };
 // Web Mercator, the projection every street map uses, so the land, the streets and the pins line up.
 // 1000 units wide, latitude 84 to -58 (no Antarctica)
 const W = 1000, LAT0 = 84, LAT1 = -58;

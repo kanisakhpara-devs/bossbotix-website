@@ -55,6 +55,12 @@
         <span class="w-meta" id="w-map-meta">Loading…</span>
         <span class="w-go">Add or edit pins →</span>
       </a>
+      <a class="widget wide-widget" id="w-cities" href="#map" hidden>
+        <span class="w-icon" aria-hidden="true">✓</span>
+        <span class="w-title">New app users</span>
+        <span class="w-meta" id="w-cities-meta">Loading…</span>
+        <span class="w-go">Put them on the map →</span>
+      </a>
       <a class="widget wide-widget" href="https://github.com/kanisakhpara-devs/BossingYourBot/releases" target="_blank" rel="noopener">
         <span class="w-icon" aria-hidden="true">↓</span>
         <span class="w-title">BossingYourBot</span>
@@ -238,6 +244,11 @@
       <!-- list of pins -->
       <div id="pin-list-view">
         <h1>Outreach map</h1>
+        <section class="city-queue" id="city-queue" hidden>
+          <h2>New app users <span id="city-count"></span></h2>
+          <p class="muted">Click someone to put their city on the map. Saving the pin ticks them off.</p>
+          <ul id="city-list"></ul>
+        </section>
         <p class="muted">Every pin here shows on the Outreach page. Search for a place to add a new one.</p>
         <div class="search-row">
           <label class="sr" for="pin-search-new">Search for a place</label>
@@ -252,6 +263,7 @@
       <!-- add or edit one pin -->
       <div id="pin-form-view" hidden>
         <h1 id="pin-form-title">New pin</h1>
+        <p class="pin-from" id="pin-from" hidden></p>
         <ol class="steps tight">
           <li>
             <span class="label"><span class="step-n">1</span> Where?</span>
@@ -269,6 +281,7 @@
               <label><input type="radio" name="pin-k" value="c"><span class="rm-chip k-c"></span> Team connect</label>
               <label><input type="radio" name="pin-k" value="m"><span class="rm-chip k-m"></span> Team we mentored</label>
               <label><input type="radio" name="pin-k" value="w"><span class="rm-chip k-w"></span> Workshop or visit</label>
+              <label><input type="radio" name="pin-k" value="a"><span class="rm-chip k-a"></span> App download</label>
             </div>
           </li>
           <li>

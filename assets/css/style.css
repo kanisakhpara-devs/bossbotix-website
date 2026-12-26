@@ -373,6 +373,7 @@ h1, h2, h3 { font-family: var(--cond); font-weight: 800; line-height: 0.95; marg
 .rm-chip.k-c { background: var(--plate); border-color: var(--plate-dark); }
 .rm-chip.k-m { background: var(--tape); }
 .rm-chip.k-w { background: var(--steel); }
+.rm-chip.k-a { background: #2fa35a; border-color: #17663a; }
 .reach-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: stretch; }
 .rm-map { position: relative; aspect-ratio: 1000 / 470; background: #bfd3e6; border-radius: 4px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .rm-map.zoomed { touch-action: none; }
@@ -395,6 +396,7 @@ h1, h2, h3 { font-family: var(--cond); font-weight: 800; line-height: 0.95; marg
 .rm-pin.k-m .rm-head { fill: var(--tape); }
 .rm-pin.k-m .rm-eye { fill: var(--steel); }
 .rm-pin.k-w .rm-head { fill: var(--steel); stroke: #000; }
+.rm-pin.k-a .rm-head { fill: #2fa35a; stroke: #17663a; }
 .rm-group .rm-head { fill: #fff; stroke: var(--steel); stroke-width: 2; }
 .rm-group text { font: 700 12px var(--sans); fill: var(--steel); pointer-events: none; }
 .rm-pin:hover .rm-head, .rm-pin:hover .rm-eye, .rm-pin.on .rm-head, .rm-pin.on .rm-eye, .rm-pin:focus-visible .rm-head, .rm-pin:focus-visible .rm-eye { transform: scale(1.25); }
